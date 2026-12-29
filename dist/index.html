@@ -4,25 +4,29 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#253824">
   <title>Тихий гербарий · Летняя тропа</title>
-  <link rel="stylesheet" href="summer.css"><link rel="stylesheet" href="journal.css">
+  <link rel="stylesheet" href="summer.css?v=4"><link rel="stylesheet" href="journal.css?v=4">
   <link rel="preload" href="assets/summer/woods.webp" as="image">
 </head>
 <body>
   <canvas id="forest" aria-label="Летняя тропа. Нажмите на дорожку, чтобы идти, или на лист, чтобы поднять его."></canvas>
   <div class="shade"></div>
+  <div id="exits"></div>
   <header class="hud">
-    <h1>Тихий гербарий<small>Летняя тропа</small></h1>
+    <h1>Тихий гербарий<small id="place">Берёзовая опушка</small></h1>
     <nav>
       <button id="sound" class="glass round" title="Звуки леса" aria-label="Звуки леса" aria-pressed="true">
         <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="wave" d="M16 9q2.4 3 0 6m3-9q5 6 0 12"/><path class="mute" d="m16 10 5 5m0-5-5 5"/></svg>
       </button>
       <button class="glass round" id="help" aria-label="Как играть" title="Как играть">?</button>
       <button class="glass" id="album" aria-label="Открыть гербарий">
-        <svg viewBox="0 0 28 24"><path d="M14 6Q9 2 2 4v16q7-2 12 1 5-3 12-1V4q-7-2-12 2v15M7 15q1-4 4-6-6 0-4 6zM18 9l5-1m-5 4 5-1m-5 4 4-.7"/></svg><span>Гербарий</span><b id="count">0 / 3</b>
+        <svg viewBox="0 0 28 24"><path d="M14 6Q9 2 2 4v16q7-2 12 1 5-3 12-1V4q-7-2-12 2v15M7 15q1-4 4-6-6 0-4 6zM18 9l5-1m-5 4 5-1m-5 4 4-.7"/></svg><span>Гербарий</span><b id="count">0 / 12</b>
       </button>
     </nav>
   </header>
   <footer class="hud">
+    <button id="map" class="glass" title="Карта прогулки" aria-label="Карта прогулки">
+      <svg viewBox="0 0 24 24"><path d="M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15m6-12v15"/></svg><span>Карта</span>
+    </button>
     <div id="tip" class="glass" role="status">Лес просыпается…</div>
     <button id="guide" class="glass" title="Найти ближайший листочек" aria-label="Найти ближайший листочек">
       <svg viewBox="0 0 24 24"><path d="M4 20Q7 14 16 9M7 16C3 5 16 7 21 3c0 11-5 17-14 13z"/></svg><span>Найти листочек</span>
@@ -31,6 +35,11 @@
   <dialog id="paper">
     <button id="close" aria-label="Закрыть">×</button>
     <small>Летняя тропа</small>
+    <section id="atlas" hidden>
+      <h2>Карта прогулки</h2>
+      <div id="pins"></div>
+      <p>Нажмите на название, чтобы перейти в это место.</p>
+    </section>
     <section id="collection">
       <h2>Мой гербарий</h2>
       <div id="pages"></div>
@@ -40,11 +49,11 @@
     </section>
     <section id="instructions">
       <h2>Как гулять по лесу</h2>
-      <p>Нажмите на тропу, и девочка пойдёт туда. На развилке можно свернуть к старому дубу или к ручью.</p>
+      <p>Нажмите на тропу, и девочка пойдёт туда. Нажмите на указатель, чтобы пройти на соседний участок. На карте можно сразу выбрать любое место.</p>
       <p>Нажмите на мерцающий листочек. Девочка подберёт его, раскроет книгу и подпишет рисунок. Можно нажать <b>«Найти листочек»</b> или клавишу <b>Е</b>, чтобы подойти к ближайшему.</p>
-      <p>Откройте гербарий, чтобы снова рассмотреть находки. Они сохраняются в этом браузере.</p>
+      <p>Откройте гербарий, чтобы снова рассмотреть находки. Книга и место на тропе сохраняются в этом браузере.</p>
     </section>
     <a href="autumn.html">Перейти в осенний лес →</a>
   </dialog>
-  <script src="forest-audio.js"></script><script src="journal.js?v=3"></script><script src="summer.js?v=2"></script>
+  <script src="forest-audio.js"></script><script src="species.js"></script><script src="journal.js?v=4"></script><script src="summer.js?v=4"></script>
 </body></html>

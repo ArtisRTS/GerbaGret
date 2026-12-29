@@ -23,7 +23,10 @@ button:focus-visible,a:focus-visible{outline:2px solid #e3ac53;outline-offset:4p
 footer.hud{bottom:max(24px,env(safe-area-inset-bottom))}
 #tip{margin:auto;transition:opacity .55s;text-align:center;font-size:17px;padding:10px 24px}
 #tip:before,#tip:after{content:"✦";color:#e5c282;font-size:12px}
-#guide{position:absolute;right:0;font-size:16px}
+#map,#guide{position:absolute;font-size:16px}
+#guide{right:0}#map{left:0}#map svg{color:#f8dc96}
+#tip{max-width:calc(100% - 410px)}
+[hidden]{display:none!important}
 #paper{width:min(550px,92vw);max-height:92dvh;overflow:auto;text-align:center;border:1px solid #c9af76;border-radius:14px;background:linear-gradient(115deg,#fff6dc,#efdfbc);padding:34px clamp(18px,4vw,45px);color:#3d4227;box-shadow:0 20px 110px #08160977,inset 0 0 0 6px #f7edcf,inset 0 0 0 7px #ceba8c}
 #paper::backdrop{background:#0f2118a6;backdrop-filter:blur(5px)}
 #paper small{color:#95652d}
@@ -32,12 +35,50 @@ footer.hud{bottom:max(24px,env(safe-area-inset-bottom))}
 #paper a,#paper button{background:none;border:0;text-decoration:underline;text-underline-offset:4px;color:#655231;padding:8px;font-size:16px}
 #paper a{display:block;margin:18px 0 0;border-top:1px solid #947b4344;padding-top:21px;text-decoration:none;font-style:italic}
 #paper #close{position:absolute;right:13px;top:7px;text-decoration:none;font-size:28px}
-#pages{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-#pages button{display:flex;flex-direction:column;align-items:center;padding:10px 4px;gap:7px;text-decoration:none;border:1px solid #b3966255;border-radius:6px;background:#fffcf130}
-#pages button:hover{background:#fff9e5}
-#pages img{height:clamp(75px,16vw,110px);max-width:95%;object-fit:contain}
-#pages .missing img{opacity:.27;filter:sepia(1) brightness(.7)}
 #instructions p{text-align:left}
-@media(max-width:860px),(max-height:500px){#guide span,#album span{display:none}#guide{width:46px;padding:0}#tip{max-width:calc(100% - 110px);font-size:15px;padding:8px 12px}#tip:before,#tip:after{display:none}.hud nav{gap:6px}}
-@media(max-width:560px),(max-height:500px){header.hud{top:max(14px,env(safe-area-inset-top))}h1{font-size:clamp(17px,5.5vw,25px)}.hud small{font-size:9px;letter-spacing:.15em;gap:4px;margin-top:5px}.round,#guide{width:40px}.glass{min-height:40px}#album{padding:0 10px;gap:5px}#album svg{width:21px}#count{font-size:14px}footer.hud{bottom:max(14px,env(safe-area-inset-bottom))}#tip{max-width:calc(100% - 55px);margin:0}#paper{padding:24px 15px}}
+@media(max-width:860px),(max-height:500px){#guide span,#album span,#map span{display:none}#guide,#map{width:46px;padding:0}#tip{max-width:calc(100% - 110px);font-size:15px;padding:8px 12px}#tip:before,#tip:after{display:none}.hud nav{gap:6px}}
+@media(max-width:560px),(max-height:500px){header.hud{top:max(14px,env(safe-area-inset-top))}h1{font-size:clamp(17px,5.5vw,25px)}.hud small{font-size:9px;letter-spacing:.15em;gap:4px;margin-top:5px}.round,#guide,#map{width:40px}.glass{min-height:40px}#album{padding:0 10px;gap:5px}#album svg{width:21px}#count{font-size:14px}footer.hud{bottom:max(14px,env(safe-area-inset-bottom))}#tip{max-width:calc(100% - 90px);margin:auto;font-size:14px}#paper{padding:24px 15px}}
 @media(max-width:370px){.hud nav{gap:3px}h1{font-size:17px}.hud small{font-size:8px;white-space:nowrap}.round{width:34px}.glass{min-height:36px}#album{padding:0 6px}}
+@font-face{font-family:Caveat;src:url('assets/fonts/Caveat.ttf') format('truetype');font-weight:400 700;font-display:swap}
+.sign{position:fixed;top:0;left:0;cursor:pointer;background:#faedcdee;color:#45381f;border:1px solid #826837;border-radius:4px;padding:7px 12px;font:600 21px/1.1 Caveat,serif;box-shadow:0 2px 8px #21170866,inset 0 0 0 2px #fffbdf;white-space:nowrap}
+.sign:hover{background:#fff7d9}
+.sign.left:before{content:"← "}
+.sign:not(.left):after{content:" →"}
+#paper.atlas,#paper.collection{width:min(860px,94vw);padding:18px clamp(15px,3vw,34px) 23px}
+#paper.atlas{width:min(94vw,102dvh,890px)}
+#paper.atlas h2,#paper.collection h2{margin:4px auto 12px;font-size:clamp(27px,4vw,35px)}
+#paper.atlas a{display:none}
+#paper.atlas p,#paper.collection p{margin:12px 0 0;font-style:italic}
+#paper.collection a{padding-top:12px;margin-top:6px}
+#paper #close{z-index:1}
+#pins{position:relative;background:#f6e5bf url(assets/summer/map.webp) center/100% 100%;aspect-ratio:1.5;border-radius:5px;box-shadow:inset 0 0 12px #77542e55}
+#pins button{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:8px;white-space:nowrap;background:#fff4d7;border-radius:5px;border:1px solid #78582a;text-decoration:none;color:#42341a;box-shadow:0 2px 5px #361d0e66;font:600 clamp(17px,2.9vw,24px)/1 Caveat,Georgia,serif;padding:9px 14px}
+#pins button:hover{background:#ffe3a0}
+#pins button[aria-current]{color:#fff6d4;background:#314831;border-color:#ede6b0}
+#pins button[aria-current]:before{content:"◆";color:#f6c275;font:12px Georgia}
+#pins b{font:italic 15px Georgia,serif}
+#pins .woods{left:50%;top:86%}#pins .garden{left:50%;top:21%}#pins .brook{left:78%;top:52%}#pins .grove{left:22%;top:52%}
+#pages{display:grid;grid-template-columns:1fr 1fr;gap:12px 22px}
+#pages section{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;border-top:1px solid #947b4366;padding-top:6px}
+#pages h3{width:100%;margin:0 0 3px;font:600 25px/1.1 Caveat,Georgia,serif}
+#pages button{display:flex;flex-direction:column;align-items:center;flex:1;max-width:110px;min-width:0;padding:4px 0;gap:3px;text-decoration:none;border-radius:6px}
+#pages button:hover{background:#fff9e5a6}
+#pages img{width:100%;height:clamp(55px,12vh,100px);object-fit:contain;filter:drop-shadow(1px 3px 2px #8a602c33)}
+#pages button.missing{font-size:14px;color:#765e3b;font-style:italic}
+#pages .missing img{opacity:.34;filter:sepia(1) brightness(.67)}
+@media(max-width:665px){
+  #pages{grid-template-columns:1fr;gap:9px}
+  #pages img{height:61px}
+  #pins{aspect-ratio:1/1;background-size:cover}
+  #pins button{gap:3px;flex-direction:column;padding:7px 6px;font-size:19px}
+  #pins .grove{left:23%}#pins .brook{left:79%}
+  #pins button[aria-current]:before{display:none}
+  #pins b{font-size:13px}
+  .sign{font-size:18px;padding:8px}
+}
+@media(max-height:560px) and (orientation:landscape){#paper.atlas{width:min(90vw,110dvh);padding:12px 20px}#paper.atlas small,#paper.atlas p{display:none}#pins button{font-size:17px;padding:7px;gap:5px}#pins b{font-size:12px}}
+#place{white-space:nowrap;letter-spacing:.16em}
+#place:before,#place:after{flex-shrink:1}
+@media(max-width:560px){#place{letter-spacing:.09em}}
+@media(max-width:365px){#place:before,#place:after{display:none}}
+@media(prefers-reduced-motion:reduce){.hud button,#tip{transition:none}}

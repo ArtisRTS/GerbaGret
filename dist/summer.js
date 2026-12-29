@@ -3,7 +3,7 @@
     const el = (id) => document.getElementById(id);
     const canvas = el('forest');
     const ctx = canvas.getContext('2d', { alpha: false });
-    const loadingButtons = ['album', 'guide', 'help'].map(id => el(id));
+    const loadingButtons = ['album', 'guide', 'help', 'map'].map(id => el(id));
     loadingButtons.forEach(b => b.disabled = true);
     const audio = window.forestAudio;
     const paper = el('paper');
@@ -11,22 +11,36 @@
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
     const mix = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-    const paths = [
-        [[902, 580], [808, 643], [720, 701], [675, 766], [674, 805], [695, 849], [748, 925]],
-        [[902, 580], [918, 532], [900, 485], [840, 446], [774, 421], [661, 397], [551, 363], [498, 330], [455, 278], [406, 226], [317, 199], [214, 163], [125, 119], [87, 78]],
-        [[902, 580], [992, 559], [1147, 533], [1240, 519], [1291, 494], [1348, 461], [1400, 447], [1542, 405], [1565, 401]]
-    ].map(line => {
-        let d = 0;
-        return line.map(([x, y], i) => {
-            if (i)
-                d += Math.hypot(x - line[i - 1][0], y - line[i - 1][1]);
-            return { x, y, d };
+    function trail(...lines) {
+        return lines.map(line => {
+            let d = 0;
+            return line.map(([x, y], i) => {
+                if (i)
+                    d += Math.hypot(x - line[i - 1][0], y - line[i - 1][1]);
+                return { x, y, d };
+            });
         });
-    });
+    }
+    const routes = {
+        woods: trail([[902, 580], [808, 643], [720, 701], [675, 766], [674, 805], [695, 849], [748, 925]], [[902, 580], [918, 532], [900, 485], [840, 446], [774, 421], [661, 397], [551, 363], [498, 330], [455, 278], [406, 226], [317, 199], [214, 163], [161, 137]], [[902, 580], [992, 559], [1147, 533], [1240, 519], [1291, 494], [1348, 461], [1400, 447], [1542, 405], [1565, 401]]),
+        grove: trail([[782, 385], [670, 385], [540, 414], [465, 464], [449, 513], [470, 568], [542, 626], [728, 686], [993, 721], [1203, 733], [1352, 772], [1488, 827], [1560, 894]], [[782, 385], [900, 374], [964, 350], [991, 322], [975, 262], [1004, 234], [1150, 192], [1238, 162], [1262, 128], [1240, 91]]),
+        brook: trail([[1024, 477], [988, 528], [823, 586], [744, 638], [699, 705], [625, 742], [488, 770], [321, 780], [254, 760], [60, 810]], [[1024, 477], [1028, 445], [978, 387], [980, 330], [1030, 286], [1154, 240], [1348, 192], [1447, 148], [1446, 116], [1403, 91]]),
+        garden: trail([[974, 483], [910, 578], [820, 622], [615, 690], [447, 778], [359, 901]], [[974, 483], [932, 428], [820, 372], [732, 341]], [[974, 483], [1113, 436], [1305, 394], [1383, 359], [1407, 280], [1503, 226]])
+    };
+    const areas = Object.keys(routes);
+    // Each exit and its reverse use the same branch indices as the local paths.
+    const gates = {
+        woods: [null, { to: 'grove', label: 'В рощу' }, { to: 'brook', label: 'К ручью' }],
+        grove: [{ to: 'woods', label: 'На опушку' }, { to: 'garden', label: 'В сад' }],
+        brook: [{ to: 'woods', label: 'На опушку' }, { to: 'garden', label: 'В сад' }],
+        garden: [{ to: 'brook', label: 'К ручью' }, { to: 'grove', label: 'В рощу' }, null]
+    };
+    let area = 'woods', paths = routes.woods;
+    const end = (branch) => paths[branch][paths[branch].length - 1];
     // Distances start at the fork. Travel between branches always goes through it.
-    function nearest(p) {
+    function nearest(p, lines = paths) {
         let best = Infinity, answer = { branch: 0, d: 0 };
-        paths.forEach((line, branch) => line.slice(1).forEach((b, i) => {
+        lines.forEach((line, branch) => line.slice(1).forEach((b, i) => {
             const a = line[i];
             const t = clamp(((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (b.d - a.d) ** 2, 0, 1);
             const gap = dist(p, mix(a, b, t));
@@ -61,15 +75,32 @@
     catch {
         return false;
     } }
-    const leaves = [
-        { id: 'birch', name: 'Берёза', spot: nearest({ x: 1002, y: 552 }), angle: .43, art: 'spread',
+    const original = [
+        { id: 'birch', spot: nearest({ x: 1002, y: 552 }), angle: .43, art: 'spread',
             shape: 'M294 507L352 371Q301 343 303 287L311 248L325 230L343 220L363 199L387 195L407 177L428 176L459 155L480 154L497 145L502 149L556 98L528 158L527 190L524 223L531 245L525 266L529 288L520 315L511 342L487 362L457 377L426 383L398 376L379 368L359 371L299 509Z' },
-        { id: 'oak', name: 'Дуб', spot: nearest({ x: 551, y: 363 }), angle: -1.32, art: 'oak',
+        { id: 'oak', spot: nearest({ x: 551, y: 363 }), angle: -1.32, art: 'oak',
             shape: 'M296 495L316 432C306 392 279 359 313 355C342 356 290 322 302 305C315 285 338 324 339 300C339 289 289 259 314 235C335 215 342 262 360 251C378 237 317 193 346 166C370 142 375 194 395 179C409 168 378 139 401 126C420 111 427 163 444 139C464 109 477 90 493 113C524 91 546 134 518 153C506 171 545 143 553 169C563 195 516 200 517 216C519 228 570 216 552 248C541 276 471 242 465 267C463 286 524 282 506 321C490 349 429 321 419 337C410 350 453 360 433 377C406 400 383 361 364 384C363 394 396 394 380 405Q372 412 322 433L301 495Z' },
-        { id: 'willow', name: 'Ива', spot: nearest({ x: 1389, y: 449 }), angle: .76, art: 'willow',
+        { id: 'willow', spot: nearest({ x: 1389, y: 449 }), angle: .76, art: 'willow',
             shape: 'M271 527L304 460C366 303 471 163 567 86C479 186 479 266 309 463L274 527Z' }
     ];
-    let found = new Set(leaves.filter(l => get(storage)?.split(',').includes(l.id)).map(l => l.id));
+    const placements = {
+        rowan: [1190, 727, -.68], linden: [456, 510, .74], maple: [1140, 190, -.3],
+        aspen: [768, 622, .72], alder: [985, 335, -.45],
+        apple: [603, 692, .38], pear: [904, 411, -.75], cherry: [1340, 378, .34], plum: [1110, 436, -.38]
+    };
+    const leaves = window.herbariumSpecies.map(entry => {
+        const old = original.find(l => l.id === entry.id);
+        if (old)
+            return { ...entry, ...old };
+        const [x, y, angle] = placements[entry.id];
+        return { ...entry, spot: nearest({ x, y }, routes[entry.area]), angle };
+    });
+    const chapter = (a) => leaves.filter(l => l.area === a);
+    const title = (a) => chapter(a)[0].place;
+    const progress = (a) => chapter(a).filter(l => found.has(l.id)).length + ' / ' + chapter(a).length;
+    const remaining = (a) => chapter(a).filter(l => !found.has(l.id));
+    const saved = get(storage)?.split(',') || [];
+    const found = new Set(leaves.filter(l => saved.includes(l.id)).map(l => l.id));
     let enabled = get('gerbagret.sound') !== 'off', persisted = true;
     audio.setEnabled(enabled);
     el('sound').setAttribute('aria-pressed', String(enabled));
@@ -91,60 +122,168 @@
         el('tip').style.opacity = '1';
         tipUntil = elapsed + duration;
     };
+    const walkKey = 'gerbagret.walk.2';
+    function remember() { save(walkKey, JSON.stringify({ area, ...pos })); }
+    function restore() {
+        try {
+            const v = JSON.parse(get(walkKey) || 'null');
+            if (!v || !areas.includes(v.area) || !Number.isInteger(v.branch) || !Number.isFinite(v.d))
+                return;
+            const a = v.area;
+            if (!routes[a][v.branch])
+                return;
+            area = a;
+            paths = routes[a];
+            pos = { branch: v.branch, d: clamp(v.d, 0, end(v.branch).d) };
+        }
+        catch { /* Ignore unreadable local saves. */ }
+    }
+    restore();
+    window.addEventListener('pagehide', () => { if (ready)
+        remember(); });
+    let here = chapter(area), entered = 0, leaving;
+    const signs = [];
+    const visited = new Set();
+    function placeSigns() {
+        el('place').textContent = title(area);
+        el('exits').replaceChildren();
+        signs.length = 0;
+        gates[area].forEach((gate, branch) => {
+            if (!gate)
+                return;
+            const button = document.createElement('button');
+            button.className = 'sign';
+            button.textContent = gate.label;
+            button.onclick = () => go({ branch, d: end(branch).d }, undefined, gate.to);
+            signs.push({ button, branch });
+            el('exits').append(button);
+        });
+    }
+    function drawSigns() {
+        signs.forEach(({ button, branch }) => {
+            const p = end(branch), x = (p.x - cx) * zoom, y = (p.y - cy) * zoom;
+            const left = p.x < 835;
+            const margin = w < 560 ? 56 : 70;
+            const top = h < 500 ? 80 : 116;
+            const sx = clamp(x + (left ? -16 : 16), margin, w - margin);
+            let sy = clamp(y + (p.y > 600 ? -65 : 44), top, h - (h < 500 ? 80 : 110));
+            if (h > 500 && Math.abs((point(pos).x - cx) * zoom - sx) < 74 && Math.abs((point(pos).y - cy) * zoom - sy) < 95) {
+                sy = clamp(y + 60, top, h - 85);
+            }
+            button.classList.toggle('left', left);
+            button.style.transform = 'translate(' + Math.round(sx) + 'px,' + Math.round(sy) + 'px) translate(-50%,-50%)';
+            const edge = w >= 1000 ? 160 : 45;
+            button.hidden = x < -edge || x > w + edge || y < -90 || y > h + 90;
+        });
+    }
+    function enter(next, via, reset = false) {
+        area = next;
+        paths = routes[area];
+        here = chapter(area);
+        const branch = via ? gates[area].findIndex(g => g?.to === via) : -1;
+        pos = branch >= 0 ? { branch, d: Math.max(0, end(branch).d - 135) } :
+            area === 'woods' ? nearest({ x: 679, y: 798 }) : { branch: 0, d: end(0).d * .76 };
+        destination = returnTo = null;
+        leaving = chosen = undefined;
+        pose = branch > 0 ? 8 : 1;
+        faceLeft = false;
+        away = pose === 1;
+        entered = visited.has(area) ? -10 : elapsed;
+        visited.add(area);
+        camera(true);
+        placeSigns();
+        remember();
+        if (!reduced)
+            canvas.animate?.([{ opacity: .3 }, { opacity: 1 }], { duration: 480, easing: 'ease-out' });
+        tip(reset ? 'Нажмите на тропинку или на мерцающий листочек' : title(area) + '  ·  ' + progress(area), 4);
+    }
     function refresh() {
         el('count').textContent = found.size + ' / ' + leaves.length;
         el('guide').hidden = found.size === leaves.length;
-        el('guide').style.display = el('guide').hidden ? 'none' : '';
         el('restart').hidden = !found.size;
         el('confirm').hidden = true;
     }
     function journal(l, replay = false) {
         book = true;
         paper.close();
-        window.openJournal({ species: l.id, replay, onCue: audio.cue, onClose: () => {
+        window.openJournal({ species: l.id, replay, collected: [...found], onCue: audio.cue, onClose: () => {
                 book = false;
                 if (replay) {
-                    menu(true);
+                    menu('collection');
                     return;
                 }
                 chosen = undefined;
                 action = 0;
                 pose = 8;
-                if (returnTo) {
-                    destination = returnTo;
-                    returnTo = null;
-                }
-                else
-                    destination = { branch: l.spot.branch, d: l.spot.d + 45 };
-                tip(!persisted ? 'Браузер не сохранил находку. Она доступна до перезагрузки.' : found.size === 3 ?
-                    'Все три листочка в книге. Можно заглянуть в гербарий.' : l.name + ' в гербарии  ·  ' + found.size + ' из 3', 6);
+                destination = returnTo || { branch: l.spot.branch, d: Math.min(end(l.spot.branch).d, l.spot.d + 45) };
+                returnTo = null;
+                tip(!persisted ? 'Браузер не сохранил находку. Она доступна до перезагрузки.' :
+                    found.size === leaves.length ? 'Все 12 листьев собраны! Откройте гербарий, чтобы полистать книгу.' :
+                        !remaining(area).length ? 'Здесь собраны все листья. Выберите следующую тропу на карте.' :
+                            l.short + ' в гербарии  ·  ' + found.size + ' из ' + leaves.length, 6);
             } });
     }
-    function menu(album) {
-        if (book || action || !ready)
-            return;
-        el('collection').hidden = !album;
-        el('instructions').hidden = album;
-        refresh();
+    function album() {
         const pages = el('pages');
         pages.replaceChildren();
-        leaves.forEach(l => {
-            const has = found.has(l.id), btn = document.createElement('button'), img = new Image();
-            img.src = cutouts[l.id].toDataURL();
-            img.alt = '';
-            btn.append(img, has ? l.name : 'Найти');
-            if (!has)
-                btn.className = 'missing';
-            btn.setAttribute('aria-label', has ? 'Открыть страницу. ' + l.name : 'Найти лист. ' + l.name);
-            btn.onclick = () => { paper.close(); has ? journal(l, true) : go(l.spot, l); };
-            pages.append(btn);
-        });
-        el('note').textContent = found.size === 3 ? 'Все летние листья собраны. Нажмите на любой, чтобы рассмотреть его.' :
-            found.size ? 'Выберите лист, чтобы открыть страницу или отправиться на поиски.' : 'Выберите силуэт, чтобы отправиться за листом.';
-        paper.showModal();
+        for (const a of areas) {
+            const group = document.createElement('section'), h3 = document.createElement('h3');
+            h3.textContent = title(a);
+            group.append(h3);
+            for (const l of chapter(a)) {
+                const has = found.has(l.id), btn = document.createElement('button'), img = new Image();
+                const art = cutouts[l.id];
+                img.src = art instanceof HTMLCanvasElement ? art.toDataURL() : art.src;
+                img.alt = '';
+                btn.append(img, has ? l.short : 'Найти');
+                if (!has)
+                    btn.className = 'missing';
+                btn.setAttribute('aria-label', (has ? 'Открыть страницу. ' : 'Найти лист. ') + l.name);
+                btn.onclick = () => { paper.close(); if (has)
+                    journal(l, true);
+                else
+                    seek(l); };
+                group.append(btn);
+            }
+            pages.append(group);
+        }
+        const complete = found.size === leaves.length;
+        el('collection').querySelector('h2').textContent = complete ? 'Гербарий собран!' : 'Мой гербарий';
+        el('note').textContent = complete ? 'Двенадцать летних находок. Откройте любую страницу и полистайте книгу.' :
+            'Выберите лист, чтобы открыть страницу, или силуэт, чтобы отправиться на поиски.';
     }
-    el('album').onclick = () => menu(true);
-    el('help').onclick = () => menu(false);
+    function atlas() {
+        const pins = el('pins');
+        pins.replaceChildren();
+        for (const a of areas) {
+            const btn = document.createElement('button'), count = document.createElement('b');
+            btn.className = a;
+            count.textContent = progress(a);
+            btn.append(title(a), count);
+            if (a === area)
+                btn.setAttribute('aria-current', 'location');
+            btn.onclick = () => { paper.close(); if (a !== area)
+                enter(a); };
+            pins.append(btn);
+        }
+    }
+    function menu(section) {
+        if (book || action || !ready || paper.open)
+            return;
+        for (const id of ['atlas', 'collection', 'instructions'])
+            el(id).hidden = id !== section;
+        paper.className = section;
+        refresh();
+        if (section === 'collection')
+            album();
+        if (section === 'atlas')
+            atlas();
+        paper.showModal();
+        paper.scrollTop = 0;
+    }
+    el('album').onclick = () => menu('collection');
+    el('help').onclick = () => menu('instructions');
+    el('map').onclick = () => menu('atlas');
     el('close').onclick = () => paper.close();
     el('restart').onclick = () => { el('confirm').hidden = false; el('restart').hidden = true; };
     el('cancel').onclick = refresh;
@@ -153,44 +292,66 @@
         persisted = save(storage, '');
         refresh();
         paper.close();
-        pos = nearest({ x: 679, y: 798 });
-        destination = returnTo = null;
-        chosen = undefined;
-        faceLeft = false;
-        pose = 1;
-        camera(true);
-        tip('Нажмите на тропинку или на мерцающий листочек', 10);
+        visited.clear();
+        enter('woods', undefined, true);
     };
-    function go(place, l) {
+    function go(place, l, exit) {
         if (!ready || book || action || paper.open)
             return;
         if (l && chosen === l)
             return;
-        returnTo = l && !chosen && destination && distance(destination, place) > 60 ? destination : null;
+        returnTo = l && !chosen && !leaving && destination && distance(destination, place) > 60 ? destination : null;
+        leaving = exit;
         chosen = l;
         destination = place;
         markAt = elapsed;
         tipUntil = 0;
     }
+    function seek(l) {
+        if (l.area !== area)
+            enter(l.area);
+        go(l.spot, l);
+    }
     function guide() {
+        if (!ready || book || action || paper.open)
+            return;
         audio.start();
-        const l = leaves.filter(l => !found.has(l.id)).sort((a, b) => distance(pos, a.spot) - distance(pos, b.spot))[0];
+        const nearby = remaining(area).sort((a, b) => distance(pos, a.spot) - distance(pos, b.spot));
+        const l = nearby[0] || gates[area].flatMap(g => g ? remaining(g.to) : [])[0] || leaves.find(l => !found.has(l.id));
         if (l)
-            go(l.spot, l);
+            seek(l);
     }
     el('guide').onclick = guide;
     document.addEventListener('keydown', event => {
-        if (event.code === 'KeyE' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey)
+        if (event.repeat || event.ctrlKey || event.metaKey || event.altKey)
+            return;
+        if (event.code === 'KeyE')
             guide();
+        if (event.code === 'KeyM')
+            menu('atlas');
     });
+    function falling(l) {
+        const time = elapsed - entered;
+        return reduced ? 0 : clamp(1 - time / (1.5 + here.indexOf(l) * .45), 0, 1);
+    }
+    function leafPoint(l) {
+        const p = point(l.spot), t = falling(l);
+        return { x: p.x + Math.sin(t * 8) * 32 * t, y: p.y - t * 160 };
+    }
     const world = (e) => ({ x: e.clientX / zoom + cx, y: e.clientY / zoom + cy });
-    const target = (p) => leaves.find(l => !found.has(l.id) && dist(point(l.spot), p) < Math.max(35, 28 / zoom));
+    const target = (p) => here.filter(l => !found.has(l.id) && dist(leafPoint(l), p) < Math.max(35, 28 / zoom))
+        .sort((a, b) => dist(leafPoint(a), p) - dist(leafPoint(b), p))[0];
     canvas.onpointermove = e => { canvas.style.cursor = target(world(e)) ? 'pointer' : 'default'; };
     canvas.onpointerdown = e => {
         if (e.button !== 0 || !e.isPrimary)
             return;
         const p = world(e), l = target(p);
-        go(l ? l.spot : nearest(p), l);
+        if (l) {
+            go(l.spot, l);
+            return;
+        }
+        const place = nearest(p), gate = gates[area][place.branch];
+        go(place, undefined, gate && dist(p, end(place.branch)) < 45 ? gate.to : undefined);
     };
     function camera(snap = false, dt = 0) {
         const p = point(pos), ease = snap ? 1 : 1 - Math.exp(-dt * 5);
@@ -227,10 +388,17 @@
         const before = point(pos), step = dt * (110 + before.y * .09);
         const gap = distance(pos, destination);
         if (gap <= step + (chosen ? 25 : 0)) {
+            if (chosen && falling(chosen))
+                return;
             if (!chosen)
                 pos = { ...destination };
             destination = null;
             pose = away ? 1 : 8;
+            if (leaving) {
+                enter(leaving, area);
+                return;
+            }
+            remember();
             if (chosen) {
                 faceLeft = point(chosen.spot).x < before.x;
                 action = .001;
@@ -281,7 +449,7 @@
         const x0 = (pose % 4) * 320, y0 = Math.floor(pose / 4) * 420;
         const scale = .204 + p.y * .000215;
         ctx.save();
-        if (pos.branch === 1 && p.x < 660)
+        if (area === 'woods' && pos.branch === 1 && p.x < 660)
             ctx.clip(behindOak, 'evenodd');
         ctx.translate(p.x, p.y);
         ctx.scale(faceLeft ? -scale : scale, scale);
@@ -299,6 +467,10 @@
         ctx.restore();
     }
     function cut(l) {
+        if (!l.shape) {
+            cutouts[l.id] = pics[l.id];
+            return;
+        }
         const c = document.createElement('canvas');
         c.width = 320;
         c.height = 460;
@@ -320,7 +492,7 @@
             ctx.fill();
         }
         for (let i = 0; i < 13; i++) {
-            const l = leaves[i % 3], p = point(l.spot), phase = (elapsed * .15 + i * .631) % 1;
+            const l = here[i % here.length], p = point(l.spot), phase = (elapsed * .15 + i * .631) % 1;
             ctx.save();
             ctx.translate(p.x + Math.sin(i * 21) * 145 + 39 * Math.sin(phase * 8), p.y - 250 + phase * 300);
             ctx.globalAlpha = Math.sin(Math.PI * phase) * .92;
@@ -329,18 +501,20 @@
             ctx.drawImage(cutouts[l.id], -7, -10, 14, 21);
             ctx.restore();
         }
+        if (area !== 'woods' && area !== 'brook')
+            return;
         for (let i = 0; i < 11; i++) {
             ctx.strokeStyle = 'rgba(255,249,205,' + (.28 + .25 * Math.cos(i + elapsed * 3)) + ')';
             ctx.lineWidth = 1.6;
             ctx.beginPath();
-            ctx.ellipse(1500 + Math.cos(i * 8) * 26, 498 + i * 38 + Math.sin(elapsed * 2 + i) * 3, 10 + 7 * Math.sin(i + elapsed * 2), 2, 0, 0, Math.PI);
+            ctx.ellipse((area === 'woods' ? 1500 : 420) + Math.cos(i * 8) * 26, (area === 'woods' ? 498 : 165) + i * 38 + Math.sin(elapsed * 2 + i) * 3, 10 + 7 * Math.sin(i + elapsed * 2), 2, 0, 0, Math.PI);
             ctx.stroke();
         }
     }
     function leaf(l, i) {
         if (found.has(l.id) || (chosen === l && action > .68))
             return;
-        const p = point(l.spot), v = reduced ? .5 : .5 + .5 * Math.sin(elapsed * 2 + i);
+        const p = leafPoint(l), v = reduced ? .5 : .5 + .5 * Math.sin(elapsed * 2 + i);
         ctx.save();
         ctx.translate(p.x, p.y);
         const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 42);
@@ -361,11 +535,13 @@
             ctx.fill(new Path2D('M0 -1 Q.08 -.08 .7 0Q.08 .08 0 1Q-.08 .08 -.7 0Q-.08 -.08 0 -1'));
             ctx.restore();
         }
-        ctx.rotate(l.angle);
+        ctx.rotate(l.angle + falling(l) * .85);
         ctx.shadowColor = '#492900aa';
         ctx.shadowBlur = 3;
         ctx.shadowOffsetY = 3;
-        ctx.drawImage(cutouts[l.id], -13, -19, 26, 38);
+        const art = cutouts[l.id], scale = Math.min(36 / art.width, 43 / art.height);
+        const width = art.width * scale, height = art.height * scale;
+        ctx.drawImage(art, -width / 2, -height / 2, width, height);
         ctx.restore();
     }
     function render(now) {
@@ -383,9 +559,9 @@
             el('tip').style.opacity = '0';
         const z = ratio * zoom;
         ctx.setTransform(z, 0, 0, z, -cx * z, -cy * z);
-        ctx.drawImage(pics.woods, 0, 0, 1672, 941);
+        ctx.drawImage(pics[area], 0, 0, 1672, 941);
         air();
-        leaves.forEach(leaf);
+        here.forEach(leaf);
         if (destination && !chosen) {
             const p = point(destination);
             ctx.beginPath();
@@ -395,6 +571,7 @@
             ctx.stroke();
         }
         player();
+        drawSigns();
     }
     async function load(name, url) {
         const pic = new Image();
@@ -402,13 +579,17 @@
         await pic.decode();
         pics[name] = pic;
     }
-    Promise.all([load('woods', 'summer/woods.webp'), load('walk', 'summer/denim.webp'),
-        ...leaves.map(l => load(l.id, 'journal/denim-' + l.art + '.jpg'))]).then(() => {
+    Promise.all([...areas.map(a => load(a, 'summer/' + a + '.webp')), load('walk', 'summer/denim.webp'),
+        ...leaves.map(l => load(l.id, l.art ? 'journal/denim-' + l.art + '.jpg' : 'species/' + l.id + '-leaf.webp'))]).then(() => {
         leaves.forEach(cut);
         ready = true;
         refresh();
+        placeSigns();
+        visited.add(area);
         loadingButtons.forEach(b => b.disabled = false);
-        tip(found.size === 3 ? 'Все летние находки ждут вас в гербарии' : 'Нажмите на тропинку или на мерцающий листочек', 10);
+        tip(found.size === leaves.length ? 'Все летние находки ждут вас в гербарии' :
+            !remaining(area).length ? 'Откройте карту, чтобы продолжить прогулку' :
+                'Нажмите на тропинку или на мерцающий листочек', 10);
         requestAnimationFrame(render);
     }).catch(err => { el('tip').textContent = 'Не удалось загрузить лес. Обновите страницу.'; console.error(err); });
 })();
