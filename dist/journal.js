@@ -6,24 +6,30 @@
   const portraitWidth = 860;
   const assetRoot = new URL('assets/journal/', document.currentScript.src);
   const sources = {
-    leaf: new URL('leaf.jpg', assetRoot).href,
+    lap: new URL('lap.jpg', assetRoot).href,
     cover: new URL('cover.jpg', assetRoot).href,
     writing: new URL('writing.jpg', assetRoot).href,
     spread: new URL('spread.jpg', assetRoot).href
   };
   const speciesOptions = {
-    birch: { name: 'Берёза повислая', latin: 'Betula pendula', spread: sources.spread },
-    oak: { name: 'Дуб черешчатый', latin: 'Quercus robur', spread: new URL('oak.jpg', assetRoot).href },
-    willow: { name: 'Ива белая', latin: 'Salix alba', spread: new URL('willow.jpg', assetRoot).href }
+    birch: { name: 'Берёза повислая', latin: 'Betula pendula', hand: 'leaf.jpg', spread: sources.spread },
+    oak: { name: 'Дуб черешчатый', latin: 'Quercus robur', hand: 'oak-hand.jpg', spread: new URL('oak.jpg', assetRoot).href },
+    willow: { name: 'Ива белая', latin: 'Salix alba', hand: 'willow-hand.jpg', spread: new URL('willow.jpg', assetRoot).href }
   };
-  const cues = [[0, 'leaf'], [2580, 'open'], [5180, 'crayon'], [7740, 'write'], [12480, 'close']];
-  const duration = 13600;
+  // All species use the same timeline. The camera rests on the leaf and
+  // on the closed cover before the spine turns, then on the empty pages.
+  const phases = {
+    takeOut: 1900, closed: 2700, open: 3250, blank: 4650, place: 5100,
+    crayon: 6450, write: 9010, signed: 12150, close: 13750, shut: 15150
+  };
+  const cues = [[0, 'leaf'], [phases.open, 'open'], [phases.crayon, 'crayon'],
+    [phases.write, 'write'], [phases.close, 'close']];
+  const duration = 15600;
   const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
   const portraitPreference = matchMedia('(max-width: 640px) and (orientation: portrait)');
   let activeDialog;
 
   // Outlines follow the approved images at their encoded dimensions.
-  const handheld = 'M0 632 Q45 582 70 480 Q93 422 112 401 Q125 376 225 337 Q267 307 318 319 Q403 327 454 369 L475 348 Q477 312 454 273 L437 237 L442 181 Q464 138 503 125 Q539 91 594 86 L648 91 L718 91 L779 77 L854 25 L810 73 L777 131 L777 204 L758 247 L746 284 L717 325 L682 353 L644 379 L596 394 L551 393 L510 374 Q486 365 457 385 Q492 411 431 443 Q474 485 425 503 Q412 506 397 501 Q431 556 384 568 L367 574 Q345 626 311 602 L295 600 Q260 634 244 675 H0 Z';
   const specimenOutline = 'M290 509 L325 439 Q340 410 354 373 Q337 359 325 345 L310 328 L302 309 L303 282 L309 255 L321 233 L343 220 L364 198 L387 194 L407 176 L428 175 L446 162 L463 152 L479 153 L491 143 L502 147 L558 96 L528 157 L528 182 L530 207 L525 227 L534 247 L528 268 L532 288 L523 316 L512 343 L487 364 L457 380 L426 385 L397 378 L380 369 Q362 367 354 386 L332 443 L297 513 Z';
   const oakOutline = 'M293 492 L308 436 Q310 424 305 415 Q294 409 304 395 Q314 387 301 375 Q292 358 306 354 Q321 358 317 345 Q303 332 299 316 Q296 301 306 294 Q316 286 326 303 Q342 317 343 307 Q346 294 325 281 Q311 274 306 254 Q302 233 319 230 Q332 224 344 240 Q363 268 369 247 Q373 230 352 211 Q329 187 337 173 Q351 144 376 174 Q398 203 395 171 Q384 131 402 123 Q417 113 426 137 Q435 152 444 138 Q459 99 480 103 Q488 104 492 112 Q496 121 505 111 Q521 95 530 118 Q536 128 527 145 Q518 157 542 158 Q563 157 556 183 Q550 203 527 211 Q507 221 531 224 Q550 225 556 244 Q560 263 542 276 Q517 286 476 280 Q453 278 463 293 Q472 296 490 300 Q512 307 509 328 Q504 349 483 348 Q457 351 430 340 Q407 337 420 352 Q434 357 438 369 Q446 390 418 385 Q389 376 380 381 Q369 386 382 399 Q390 410 378 410 Q353 403 344 419 Q338 428 327 431 L301 493 Z';
   const willowOutline = 'M268 527 L304 463 Q313 434 328 406 L350 367 L378 315 L407 270 L432 234 L462 196 L492 161 Q534 105 571 83 Q548 109 528 146 Q505 195 478 244 Q452 301 417 351 Q383 402 345 431 Q328 445 312 464 L274 529 Z';
@@ -174,6 +180,21 @@
     };
     const unsignedSpread = clean(images.spread, [artPatch]);
     const emptySpread = clean(images.birchSpread || images.spread, [leafPatch, artPatch]);
+    // The source illustration includes thumbs resting over the paper.
+    // Restore each margin while the book is moving, before the hands arrive.
+    function restoreMargins(image) {
+      const layer = makeCanvas();
+      layer.drawImage(image, 0, 0);
+      // Mirror the unobstructed top corners all the way to the bottom trim.
+      // The outer edges flare slightly towards the viewer.
+      layer.save();
+      layer.translate(0, 648);
+      layer.scale(1, -1);
+      layer.drawImage(emptySpread, 202, 58, 62, 193, 192, 58, 62, 193);
+      layer.drawImage(emptySpread, 928, 58, 74, 193, 938, 58, 74, 193);
+      layer.restore();
+      return layer.canvas;
+    }
     const writingPaper = [818, 477, 205, 138];
     const blankWriting = clean(images.writing, [
       { outline: 'M105 274 H198 V311 H957 V430 H101 V307 Z M316 286 H359 V314 H316 Z M629 269 H679 V320 H629 Z', tile: writingPaper, feather: 3 },
@@ -183,9 +204,10 @@
     return {
       ...images,
       emptySpread,
+      blankTurn: restoreMargins(emptySpread),
+      finishedTurn: restoreMargins(images.spread),
       unsignedSpread,
       blankWriting,
-      handLeaf: isolate(images.leaf, handheld),
       specimen: isolate(images.spread, { birch: specimenOutline, oak: oakOutline, willow: willowOutline }[species]),
       coverFace: isolate(images.cover, coverOutline),
       pencil: isolate(images.writing, pencilOutline, true),
@@ -265,31 +287,6 @@
     context.restore();
   }
 
-  function drawLeaf(context, art, time) {
-    if (art.species !== 'birch') {
-      const approach = ease(range(time, 0, 1850));
-      context.save();
-      const scale = mix(1.34, 1.43, approach);
-      context.translate(600, 337);
-      context.scale(scale, scale);
-      context.drawImage(art.spread, -419, -307);
-      context.translate(-419, -307);
-      context.scale(-1, 1);
-      context.drawImage(art.spread, 0, 0);
-      context.restore();
-      return;
-    }
-    const drift = Math.sin(time * .003);
-    const scale = 1.055 + .022 * ease(time / 1750);
-    context.save();
-    context.translate(565, 314);
-    context.scale(scale, scale);
-    context.drawImage(art.leaf, -565, -314);
-    context.restore();
-    // The foreground moves around the leaf stem, keeping the pinch together.
-    moveSprite(context, art.handLeaf, [442, 386], 565 - 123 * scale + drift * 2, 314 + 72 * scale - drift * 3, scale, drift * .009);
-  }
-
   function stretchedCover(context, face, target) {
     const [a, b, c] = [[333, 83], [670, 7], [459, 548]];
     const [p, q, r] = target;
@@ -304,42 +301,91 @@
     context.restore();
   }
 
-  function drawHinge(context, art, paper, progress) {
-    layerImage(context, art.cover);
-    const match = ease(range(progress, 0, .31));
-    layerImage(context, paper, match);
-    const turn = ease(range(progress, .24, .97)) * Math.PI;
-    const reach = Math.cos(turn);
-    const lift = Math.sin(turn);
-    if (reach >= 0) {
-      const shadow = context.createLinearGradient(600, 0, 978, 0);
-      shadow.addColorStop(0, 'rgba(70, 45, 25, .47)');
-      shadow.addColorStop(1, 'rgba(70, 45, 25, 0)');
-      context.globalAlpha = match * lift;
-      context.fillStyle = shadow;
-      context.fillRect(597, 72, 375, 494);
-      context.globalAlpha = 1;
-      stretchedCover(context, art.coverFace, [
-        [mix(333, 597, match), mix(83, 66, match)],
-        [mix(670, 597 + 385 * reach, match), mix(7, 66 - 64 * lift, match)],
-        [mix(459, 595, match), mix(548, 567, match)]
-      ]);
+  // A closed book is the right stack of pages under a single opaque lid.
+  // The left page is painted only on the reverse of that lid, after it
+  // has passed the spine. No open book is ever used as the backdrop.
+  const rightStack = new Path2D('M595 65 Q620 57 657 60 L969 61 Q993 60 992 83 L1002 555 Q1006 588 977 588 L595 589 Z');
+  const leftPage = new Path2D('M597 66 Q568 56 530 60 L234 60 Q208 59 207 86 L195 552 Q193 588 224 589 L595 589 Z');
+  const leftGrip = new Path2D('M70 675 Q112 605 117 487 Q140 419 197 400 L195 474 Q219 420 240 422 Q257 423 251 449 Q235 501 216 521 L189 590 L143 675 Z');
+  const rightGrip = new Path2D('M1128 675 Q1085 599 1080 492 Q1068 429 1001 400 L1002 477 Q979 412 960 417 Q942 423 951 451 Q969 513 986 524 L1010 593 L1056 675 Z');
+
+  function clipped(context, image, mask) {
+    context.save();
+    context.clip(mask);
+    context.drawImage(image, 0, 0);
+    context.restore();
+  }
+
+  function drawHinge(context, art, paper, progress, arrival = 1) {
+    layerImage(context, art.lap);
+    if (progress >= 1) {
+      layerImage(context, paper);
       return;
     }
+    const u = ease(progress);
+    const reach = Math.cos(u * Math.PI);
+    const lift = Math.sin(u * Math.PI);
+    const settle = ease(range(progress, .78, 1));
 
-    // At the spine the cover turns edge-on and its cream endpaper faces the light.
-    const span = Math.max(2, -reach * 380);
     context.save();
-    context.globalAlpha = 1 - ease(range(progress, .88, 1));
-    context.translate(596, 68);
-    context.transform(span / 380, 55 * lift / 380, 0, 1, 0, 0);
-    context.drawImage(paper, 214, 68, 380, 499, -380, 0, 380, 499);
-    const shade = context.createLinearGradient(-380, 0, 0, 0);
-    shade.addColorStop(0, 'rgba(89, 57, 31, 0)');
-    shade.addColorStop(1, `rgba(89, 57, 31, ${lift * .40})`);
-    context.fillStyle = shade;
-    context.fillRect(-380, 0, 380, 499);
+    // The whole book comes up from the lower edge, then shifts to the
+    // right to give its opening cover room on the left.
+    context.translate(-191 * (1 - u) + 78 * (1 - arrival), 655 * (1 - arrival));
+    context.translate(598, 325);
+    context.rotate(.105 * (1 - arrival));
+    context.translate(-598, -325);
+    context.save();
+    context.shadowColor = 'rgba(52,22,8,.55)';
+    context.shadowBlur = 23;
+    context.shadowOffsetY = 13;
+    context.fillStyle = '#473c21';
+    context.fill(rightStack);
     context.restore();
+    const pages = paper === art.emptySpread ? art.blankTurn : art.finishedTurn;
+    clipped(context, pages, rightStack);
+    const spine = 596;
+    const shadow = context.createLinearGradient(spine, 0, 1000, 0);
+    shadow.addColorStop(0, 'rgba(56,31,10,.50)');
+    shadow.addColorStop(1, 'rgba(56,31,10,0)');
+    context.save();
+    context.clip(rightStack);
+    context.globalAlpha = lift;
+    context.fillStyle = shadow;
+    context.fillRect(595, 56, 414, 540);
+    context.restore();
+
+    if (reach > .002) {
+      stretchedCover(context, art.coverFace, [
+        [spine - 4, 54], [spine + 404 * reach, 54 - 47 * lift], [spine - 4, 582]
+      ]);
+    } else if (reach < -.002) {
+      context.save();
+      context.translate(spine, 0);
+      context.transform(-reach, .118 * lift, 0, 1, 0, 0);
+      context.translate(-spine, 0);
+      clipped(context, pages, leftPage);
+      context.clip(leftPage);
+      context.globalAlpha = lift * .34;
+      context.fillStyle = '#5b3919';
+      context.fillRect(185, 50, 424, 550);
+      context.restore();
+    }
+    if (lift > .01) {
+      context.fillStyle = '#8b6d37';
+      context.fillRect(spine + 399 * reach - 2, 60 - 46 * lift, 4, 520);
+    }
+    context.restore();
+
+    // The hands meet the edges after the lid has cleared them.
+    if (settle > 0) {
+      context.save();
+      context.globalAlpha = settle;
+      context.translate(0, 92 * (1 - settle));
+      clipped(context, paper, leftGrip);
+      clipped(context, paper, rightGrip);
+      context.restore();
+      layerImage(context, paper, ease(range(progress, .90, 1)));
+    }
   }
 
   function drawSpecimen(context, art, progress) {
@@ -417,40 +463,40 @@
 
   function renderFrame(scene, frame, brush, art, time, still) {
     let portraitX = 170;
-    let shade = 0;
+    const p = phases;
     if (still) {
       layerImage(frame, art.spread);
-    } else if (time < 2580) {
-      drawLeaf(frame, art, Math.min(time, 1900));
-      const lookDown = ease(range(time, 1760, 2260));
-      layerImage(frame, art.cover, lookDown);
-      portraitX = mix(art.species === 'birch' ? 116 : 170, 186, lookDown);
-    } else if (time < 3830) {
-      drawHinge(frame, art, art.emptySpread, range(time, 2580, 3830));
-    } else if (time < 5180) {
-      drawSpecimen(frame, art, range(time, 3830, 5180));
-    } else if (time < 7740) {
-      drawCrayon(frame, brush, art, range(time, 5180, 7740));
-    } else if (time < 10880) {
-      if (art.species === 'birch') {
-        portraitX = drawWriting(frame, brush, art, range(time, 7740, 10880));
-      } else {
-        drawSpreadWriting(frame, art, range(time, 7740, 10880));
-      }
-    } else if (time < 12480) {
+    } else if (time < p.takeOut) {
+      layerImage(frame, art.leaf);
+    } else if (time < p.open) {
+      const arrival = range(time, p.takeOut, p.closed);
+      drawHinge(frame, art, art.emptySpread, 0, ease(range(arrival, .22, 1)));
+      if (arrival < .30) layerImage(frame, art.leaf, 1 - ease(arrival / .30));
+    } else if (time < p.blank) {
+      drawHinge(frame, art, art.emptySpread, range(time, p.open, p.blank));
+    } else if (time < p.place) {
+      layerImage(frame, art.emptySpread);
+    } else if (time < p.crayon) {
+      drawSpecimen(frame, art, range(time, p.place, p.crayon));
+    } else if (time < p.write) {
+      drawCrayon(frame, brush, art, range(time, p.crayon, p.write));
+    } else if (time < p.signed) {
+      const progress = range(time, p.write, p.signed);
+      if (art.species === 'birch') portraitX = drawWriting(frame, brush, art, progress);
+      else drawSpreadWriting(frame, art, progress);
+    } else if (time < p.close) {
       if (art.species === 'birch') {
         layerImage(frame, art.writing);
-        const widen = ease(range(time, 10880, 11200));
+        const widen = ease(range(time, p.signed, p.signed + 320));
         layerImage(frame, art.spread, widen);
         portraitX = mix(width - portraitWidth, 170, widen);
       } else {
         layerImage(frame, art.spread);
       }
     } else {
-      drawHinge(frame, art, art.spread, 1 - range(time, 12480, 13470));
-      shade = ease(range(time, 13330, duration));
+      drawHinge(frame, art, art.spread, 1 - range(time, p.close, p.shut));
     }
-
+    const shade = ease(range(time, p.shut + 120, duration));
     const portrait = portraitPreference.matches;
     const sceneWidth = portrait ? portraitWidth : width;
     if (scene.canvas.width !== sceneWidth) scene.canvas.width = sceneWidth;
@@ -471,11 +517,18 @@
     }
     if (!preparedArtwork.has(species)) {
       const artwork = loadedImages.then(async images => {
-        if (species === 'birch') return collectArtwork(images);
-        const spread = await loadImage(speciesOptions[species].spread);
-        return collectArtwork({ ...images, spread, birchSpread: images.spread }, species);
+        const { hand, spread: url } = speciesOptions[species];
+        const [leaf, spread] = await Promise.all([
+          loadImage(new URL(hand, assetRoot).href),
+          species === 'birch' ? images.spread : loadImage(url)
+        ]);
+        return collectArtwork({ ...images, leaf, spread, birchSpread: images.spread }, species);
       });
-      preparedArtwork.set(species, artwork);
+      preparedArtwork.set(species, artwork.catch(error => {
+        preparedArtwork.delete(species);
+        loadedImages = undefined;
+        throw error;
+      }));
     }
     return preparedArtwork.get(species);
   }
