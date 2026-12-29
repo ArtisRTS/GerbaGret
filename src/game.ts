@@ -52,34 +52,11 @@ function project(p:Point,a:Point,b:Point){const t=Phaser.Math.Clamp(((p.x-a.x)*(
 function nearestEdge(p:Point){let best={p:nodes[0],e:edges[0],d:Infinity};edges.forEach(e=>{const q=project(p,nodes[e[0]],nodes[e[1]]),d=dist(p,q);if(d<best.d)best={p:q,e,d}});return best}
 function route(from:Point,to:Point):Point[]{const a=nearestEdge(from),b=nearestEdge(to);if(a.e===b.e)return [b.p];const pts=[...nodes,a.p,b.p],start=pts.length-2,end=pts.length-1,links=[...edges,[start,a.e[0]],[start,a.e[1]],[end,b.e[0]],[end,b.e[1]]],ds=pts.map(()=>Infinity),prev=pts.map(()=>-1),seen=new Set<number>();ds[start]=0;while(seen.size<pts.length){let u=-1;ds.forEach((d,i)=>{if(!seen.has(i)&&(u===-1||d<ds[u]))u=i});if(u===end||u<0||!Number.isFinite(ds[u]))break;seen.add(u);links.forEach(([v,w])=>{let next=v===u?w:w===u?v:-1;if(next<0)return;const nd=ds[u]+dist(pts[u],pts[next]);if(nd<ds[next]){ds[next]=nd;prev[next]=u}})}const result:Point[]=[];for(let u=end;u!==start&&u>=0;u=prev[u])result.unshift(pts[u]);return result}
 
-function createGirl(gameScene:any){
- for(let frame=0;frame<8;frame++){const canvas=document.createElement('canvas');canvas.width=100;canvas.height=140;const c=canvas.getContext('2d')!,phase=frame/8*Math.PI*2,swing=Math.sin(phase)*6;
- const path=(color:string,stroke:string,draw:()=>void)=>{c.beginPath();draw();c.fillStyle=color;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=1.8;c.stroke()}};
- c.lineCap='round';c.lineJoin='round';c.translate(0,Math.abs(Math.sin(phase))*-1.5);
- path('#514434','#433a2c',()=>{c.roundRect(36+swing,111,10,19,4);c.roundRect(55-swing,111,10,19,4)});
- path('#e4d1a4','#716346',()=>{c.moveTo(37,98);c.lineTo(38+swing,120);c.lineTo(45+swing,120);c.lineTo(47,100);c.moveTo(54,99);c.lineTo(55-swing,120);c.lineTo(62-swing,120);c.lineTo(64,98)});
- path('#9e7552','#4e4b33',()=>{c.ellipse(46,78,23,30,-.2,0,Math.PI*2)});
- path('#b16e43','#594933',()=>{c.moveTo(35,64);c.quadraticCurveTo(25,81,26,107);c.quadraticCurveTo(49,118,74,105);c.lineTo(62,63);c.closePath()});
- path('#d7c29b','#6d6547',()=>{c.moveTo(42,62);c.lineTo(38,106);c.quadraticCurveTo(51,112,65,105);c.lineTo(57,62);c.closePath()});
- path('#b16e43','#594933',()=>{c.moveTo(59,66);c.quadraticCurveTo(71,72,76,90+swing/2);c.lineTo(69,94+swing/2);c.lineTo(56,79);c.closePath()});
- path('#e6bb90','#70563d',()=>{c.ellipse(73,94+swing/2,4,6,-.4,0,Math.PI*2)});
- path('#73513a','#463d2e',()=>{c.ellipse(48,44,22,26,.1,0,Math.PI*2)});
- path('#e8c19a','#695139',()=>{c.ellipse(56,45,15,19,.13,0,Math.PI*2)});
- path('#73513a','#463d2e',()=>{c.moveTo(31,44);c.bezierCurveTo(27,9,65,13,72,33);c.quadraticCurveTo(50,27,43,49);c.lineTo(37,65);c.lineTo(28,62);c.closePath()});
- path('#c1b47d','#6b6947',()=>{c.moveTo(28,28);c.quadraticCurveTo(47,6,68,27);c.lineTo(69,31);c.quadraticCurveTo(45,21,29,35);c.closePath()});
- for(let i=0;i<4;i++)path(i%2?'#85603f':'#6f5138','#4b432f',()=>{c.ellipse(31-i*.2,61+i*7,6-i*.6,5,.5,0,Math.PI*2)});
- path('#c4b377','',()=>{c.ellipse(30,90,4,3,0,0,Math.PI*2)});
- c.fillStyle='#493f31';c.beginPath();c.arc(63,44,1.4,0,Math.PI*2);c.fill();c.strokeStyle='#a67559';c.lineWidth=1;c.beginPath();c.moveTo(63,53);c.quadraticCurveTo(65,55,67,52);c.stroke();
- path('#b5955d','#5f573b',()=>{c.moveTo(66,94);c.lineTo(83,94);c.lineTo(80,109);c.lineTo(68,109);c.closePath()});c.beginPath();c.ellipse(75,93,7,7,0,Math.PI,Math.PI*2);c.strokeStyle='#74613f';c.stroke();c.globalAlpha=.25;c.strokeStyle='#685235';for(let i=0;i<4;i++){c.beginPath();c.moveTo(67,98+i*3);c.lineTo(82,98+i*3);c.stroke()}c.globalAlpha=1;
- gameScene.textures.addCanvas('girl'+frame,canvas);
- }
-}
-
 class ForestScene extends Phaser.Scene {
- girl:any;shadow:any;cursors:any;keys:any;leafObjects:any[]=[];sparks:any[]=[];waypoints:Point[]=[];walkTime=0;marker:any;guideLine:any;previousNear=-1;ready=false;
+ girl:any;shadow:any;cursors:any;keys:any;leafObjects:any[]=[];sparks:any[]=[];waypoints:Point[]=[];walkTime=0;idleFrame=8;marker:any;guideLine:any;previousNear=-1;ready=false;
  constructor(){super('Forest')}
- preload(){this.load.image('forest','assets/forest.png');this.load.image('leaves','assets/leaves.png');this.load.on('loaderror',()=>toast('Не удалось загрузить часть леса. Обновите страницу.'))}
- create(){scene=this;this.add.image(0,0,'forest').setOrigin(0);createGirl(this);this.shadow=this.add.ellipse(710,850,34,13,0x303d29,.25);this.girl=this.add.sprite(710,850,'girl0').setOrigin(.5,.96).setScale(.66);this.cameras.main.setBounds(0,0,1536,1024);this.cameras.main.startFollow(this.girl,true,.045,.045);this.resize();this.scale.on('resize',()=>this.resize());
+ preload(){this.load.image('forest','assets/forest.png');this.load.image('leaves','assets/leaves.png');this.load.spritesheet('denim','assets/summer/denim.webp',{frameWidth:320,frameHeight:420,endFrame:8});this.load.on('loaderror',()=>toast('Не удалось загрузить часть леса. Обновите страницу.'))}
+ create(){scene=this;this.add.image(0,0,'forest').setOrigin(0);this.shadow=this.add.ellipse(710,850,34,13,0x303d29,.25);this.girl=this.add.sprite(710,850,'denim',this.idleFrame).setOrigin(.5,406/420).setScale(.24);this.cameras.main.setBounds(0,0,1536,1024);this.cameras.main.startFollow(this.girl,true,.045,.045);this.resize();this.scale.on('resize',()=>this.resize());
  this.cursors=this.input.keyboard.createCursorKeys();this.keys=this.input.keyboard.addKeys('W,A,S,D');this.input.keyboard.addCapture(['W','A','S','D','UP','DOWN','LEFT','RIGHT','SPACE']);
  const source=this.textures.get('leaves').getSourceImage();for(let i=0;i<5;i++)this.textures.get('leaves').add('leaf'+i,0,leafCrops[i][0],0,leafCrops[i][1]-leafCrops[i][0],source.height);
  species.forEach((s,i)=>{const halo=this.add.ellipse(s.x,s.y+3,48,21,0xffe7a2,.15);this.tweens.add({targets:halo,alpha:.04,scaleX:1.4,scaleY:1.4,duration:1800,yoyo:true,repeat:-1,delay:i*250});const leaf=this.add.image(s.x,s.y,'leaves','leaf'+i);leaf.setDisplaySize((leafCrops[i][1]-leafCrops[i][0])/793*49,49).setAngle(-25+i*19);const group=this.add.container(0,0,[halo,leaf]);group.setVisible(!collected.includes(i));this.leafObjects.push(group);for(let j=0;j<3;j++){const dot=this.add.circle(s.x+(j-1)*15,s.y-12-j*10,1.7,0xffecc2,.8);group.add(dot);this.tweens.add({targets:dot,y:dot.y-16,alpha:0,duration:1600+j*300,repeat:-1,delay:j*500})}});
@@ -94,7 +71,14 @@ class ForestScene extends Phaser.Scene {
  update(time:number,delta:number){if(!this.ready)return;const active=started&&!modal();let dx=0,dy=0;const dt=Math.min(delta,40)/1000,speed=112;
  if(active){dx=Number(this.cursors.right.isDown||this.keys.D.isDown)-Number(this.cursors.left.isDown||this.keys.A.isDown);dy=Number(this.cursors.down.isDown||this.keys.S.isDown)-Number(this.cursors.up.isDown||this.keys.W.isDown);if(dx||dy)this.waypoints=[];
  else if(this.waypoints.length){const p=this.waypoints[0],d=dist(this.girl,p);if(d<speed*dt+2){this.girl.setPosition(p.x,p.y);this.waypoints.shift();if(!this.waypoints.length)this.marker.setVisible(false)}else{dx=(p.x-this.girl.x)/d;dy=(p.y-this.girl.y)/d}}}
- const moving=!!(dx||dy);if(moving){const len=Math.hypot(dx,dy);dx/=len;dy/=len;let next={x:this.girl.x+dx*speed*dt,y:this.girl.y+dy*speed*dt};const n=nearestEdge(next);if(n.d>37){const away=dist(next,n.p);next={x:n.p.x+(next.x-n.p.x)*37/away,y:n.p.y+(next.y-n.p.y)*37/away}}this.girl.setPosition(Phaser.Math.Clamp(next.x,25,1510),Phaser.Math.Clamp(next.y,40,985));if(dx)this.girl.setFlipX(dx<0);this.walkTime+=delta;this.girl.setTexture('girl'+Math.floor(this.walkTime/115)%8)}else this.girl.setTexture('girl0');this.shadow.setPosition(this.girl.x,this.girl.y-1);
+ const moving=!!(dx||dy);if(moving){const len=Math.hypot(dx,dy);dx/=len;dy/=len;let next={x:this.girl.x+dx*speed*dt,y:this.girl.y+dy*speed*dt};const n=nearestEdge(next);if(n.d>37){const away=dist(next,n.p);next={x:n.p.x+(next.x-n.p.x)*37/away,y:n.p.y+(next.y-n.p.y)*37/away}}this.girl.setPosition(Phaser.Math.Clamp(next.x,25,1510),Phaser.Math.Clamp(next.y,40,985));
+  if(dx)this.girl.setFlipX(dx<0);
+  const walkFrameOffset=dy<0?0:4;
+  this.idleFrame=dy===0?8:walkFrameOffset+1;
+  this.walkTime+=delta;
+  this.girl.setFrame(walkFrameOffset+Math.floor(this.walkTime/115)%4);
+ }else this.girl.setFrame(this.idleFrame);
+ this.shadow.setPosition(this.girl.x,this.girl.y-1);
  nearest=-1;if(active){let d=62;species.forEach((s,i)=>{const n=dist(this.girl,s);if(!collected.includes(i)&&n<d){d=n;nearest=i}})}$('prompt').hidden=nearest<0;
  this.guideLine.clear();if(guide&&active&&collected.length<5){let best=-1,bd=Infinity;species.forEach((s,i)=>{if(!collected.includes(i)){const d=dist(this.girl,s);if(d<bd){bd=d;best=i}}});if(best>=0){const path=route(this.girl,species[best]);this.guideLine.lineStyle(2,0xffe6a6,.32);let prev=this.girl;path.forEach(p=>{const d=dist(prev,p);for(let k=8;k<d;k+=20){const t=k/d;this.guideLine.fillStyle(0xffe6a6,.52);this.guideLine.fillCircle(prev.x+(p.x-prev.x)*t,prev.y+(p.y-prev.y)*t,2)}prev=p});}}
  }

@@ -6,15 +6,15 @@
   const portraitWidth = 860;
   const assetRoot = new URL('assets/journal/', document.currentScript.src);
   const sources = {
-    lap: new URL('lap.jpg', assetRoot).href,
+    lap: new URL('denim-lap.jpg', assetRoot).href,
     cover: new URL('cover.jpg', assetRoot).href,
     writing: new URL('writing.jpg', assetRoot).href,
-    spread: new URL('spread.jpg', assetRoot).href
+    spread: new URL('denim-spread.jpg', assetRoot).href
   };
   const speciesOptions = {
-    birch: { name: 'Берёза повислая', latin: 'Betula pendula', hand: 'leaf.jpg', spread: sources.spread },
-    oak: { name: 'Дуб черешчатый', latin: 'Quercus robur', hand: 'oak-hand.jpg', spread: new URL('oak.jpg', assetRoot).href },
-    willow: { name: 'Ива белая', latin: 'Salix alba', hand: 'willow-hand.jpg', spread: new URL('willow.jpg', assetRoot).href }
+    birch: { name: 'Берёза повислая', latin: 'Betula pendula', hand: 'denim-leaf.jpg', spread: sources.spread },
+    oak: { name: 'Дуб черешчатый', latin: 'Quercus robur', hand: 'denim-oak-hand.jpg', spread: new URL('denim-oak.jpg', assetRoot).href },
+    willow: { name: 'Ива белая', latin: 'Salix alba', hand: 'denim-willow-hand.jpg', spread: new URL('denim-willow.jpg', assetRoot).href }
   };
   // All species use the same timeline. The camera rests on the leaf and
   // on the closed cover before the spine turns, then on the empty pages.

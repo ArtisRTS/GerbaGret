@@ -254,13 +254,35 @@
             audio.step();
         pose = Math.floor(walkTime / .155) % 4 + (away ? 0 : 4);
     }
+    // The tree is painted into the forest. Cut its silhouette out of the
+    // character layer so the original bark stays opaque in both directions.
+    // All contours are measured in the 1672 x 941 background coordinates.
+    const behindOak = new Path2D();
+    behindOak.rect(0, 0, 1672, 941);
+    behindOak.addPath(new Path2D([
+        'M290 0 H472 L463 63 Q466 88 462 126',
+        'Q493 103 523 96 Q547 86 571 22 L596 0 H622',
+        'Q590 39 571 94 Q560 120 530 130 Q499 142 490 170',
+        'C486 188 475 198 474 218',
+        // Upper and lower contours of the low branch over the path.
+        'Q483 219 490 216 L509 213 Q526 210 534 198',
+        'C544 189 560 179 582 181 L605 186 L613 215',
+        'C591 208 569 207 555 220 C544 230 545 237 531 241',
+        'L514 249 Q505 253 495 254 L478 260',
+        'Q475 271 463 277 Q458 280 457 294 L447 324',
+        'L447 374 L471 437 L216 437 L274 363 L300 282',
+        'L321 249 Q332 227 327 214 L331 201 L338 194',
+        'Q345 170 337 132 L326 109 L300 81 L266 76',
+        'Q229 51 210 33 L220 29 Q245 50 262 50 L302 65 Z'
+    ].join(' ')));
     function player() {
         const p = point(pos);
-        const x0 = [0, 314, 627, 941][pose % 4], y0 = Math.floor(pose / 4) * 418;
-        const ax = [173, 485, 790, 1103, 168, 485, 791, 1105, 151, 441, 774, 1079][pose];
-        const ay = [405, 400, 405, 395, 820, 812, 820, 812, 1227, 1227, 1227, 1227][pose];
+        // Each pose shares the same foot anchor as the autumn sprite sheet.
+        const x0 = (pose % 4) * 320, y0 = Math.floor(pose / 4) * 420;
         const scale = .204 + p.y * .000215;
         ctx.save();
+        if (pos.branch === 1 && p.x < 660)
+            ctx.clip(behindOak, 'evenodd');
         ctx.translate(p.x, p.y);
         ctx.scale(faceLeft ? -scale : scale, scale);
         const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 101);
@@ -273,14 +295,8 @@
         ctx.restore();
         if (!destination && !action && !reduced)
             ctx.scale(1, 1 + .005 * Math.sin(elapsed * 2));
-        ctx.drawImage(pics.walk, x0, y0, 313, 418, x0 - ax, y0 - ay, 313, 418);
+        ctx.drawImage(pics.walk, x0, y0, 320, 420, -160, -406, 320, 420);
         ctx.restore();
-        if (p.x < 562 && p.y < 405) {
-            ctx.save();
-            ctx.clip(new Path2D('M255 30L358 15L391 69L460 72L466 117L450 152L498 130L599 81L556 124L459 177L447 220L515 208L614 200L587 223L471 249L451 293L430 361L455 440L207 429L265 374L304 283L326 221L336 171L316 122Z'));
-            ctx.drawImage(pics.woods, 0, 0, 1672, 941);
-            ctx.restore();
-        }
     }
     function cut(l) {
         const c = document.createElement('canvas');
@@ -386,8 +402,8 @@
         await pic.decode();
         pics[name] = pic;
     }
-    Promise.all([load('woods', 'summer/woods.webp'), load('walk', 'summer/walk.webp'),
-        ...leaves.map(l => load(l.id, 'journal/' + l.art + '.jpg'))]).then(() => {
+    Promise.all([load('woods', 'summer/woods.webp'), load('walk', 'summer/denim.webp'),
+        ...leaves.map(l => load(l.id, 'journal/denim-' + l.art + '.jpg'))]).then(() => {
         leaves.forEach(cut);
         ready = true;
         refresh();

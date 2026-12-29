@@ -152,61 +152,6 @@ function route(from, to) { const a = nearestEdge(from), b = nearestEdge(to); if 
     } });
 } const result = []; for (let u = end; u !== start && u >= 0; u = prev[u])
     result.unshift(pts[u]); return result; }
-function createGirl(gameScene) {
-    for (let frame = 0; frame < 8; frame++) {
-        const canvas = document.createElement('canvas');
-        canvas.width = 100;
-        canvas.height = 140;
-        const c = canvas.getContext('2d'), phase = frame / 8 * Math.PI * 2, swing = Math.sin(phase) * 6;
-        const path = (color, stroke, draw) => { c.beginPath(); draw(); c.fillStyle = color; c.fill(); if (stroke) {
-            c.strokeStyle = stroke;
-            c.lineWidth = 1.8;
-            c.stroke();
-        } };
-        c.lineCap = 'round';
-        c.lineJoin = 'round';
-        c.translate(0, Math.abs(Math.sin(phase)) * -1.5);
-        path('#514434', '#433a2c', () => { c.roundRect(36 + swing, 111, 10, 19, 4); c.roundRect(55 - swing, 111, 10, 19, 4); });
-        path('#e4d1a4', '#716346', () => { c.moveTo(37, 98); c.lineTo(38 + swing, 120); c.lineTo(45 + swing, 120); c.lineTo(47, 100); c.moveTo(54, 99); c.lineTo(55 - swing, 120); c.lineTo(62 - swing, 120); c.lineTo(64, 98); });
-        path('#9e7552', '#4e4b33', () => { c.ellipse(46, 78, 23, 30, -.2, 0, Math.PI * 2); });
-        path('#b16e43', '#594933', () => { c.moveTo(35, 64); c.quadraticCurveTo(25, 81, 26, 107); c.quadraticCurveTo(49, 118, 74, 105); c.lineTo(62, 63); c.closePath(); });
-        path('#d7c29b', '#6d6547', () => { c.moveTo(42, 62); c.lineTo(38, 106); c.quadraticCurveTo(51, 112, 65, 105); c.lineTo(57, 62); c.closePath(); });
-        path('#b16e43', '#594933', () => { c.moveTo(59, 66); c.quadraticCurveTo(71, 72, 76, 90 + swing / 2); c.lineTo(69, 94 + swing / 2); c.lineTo(56, 79); c.closePath(); });
-        path('#e6bb90', '#70563d', () => { c.ellipse(73, 94 + swing / 2, 4, 6, -.4, 0, Math.PI * 2); });
-        path('#73513a', '#463d2e', () => { c.ellipse(48, 44, 22, 26, .1, 0, Math.PI * 2); });
-        path('#e8c19a', '#695139', () => { c.ellipse(56, 45, 15, 19, .13, 0, Math.PI * 2); });
-        path('#73513a', '#463d2e', () => { c.moveTo(31, 44); c.bezierCurveTo(27, 9, 65, 13, 72, 33); c.quadraticCurveTo(50, 27, 43, 49); c.lineTo(37, 65); c.lineTo(28, 62); c.closePath(); });
-        path('#c1b47d', '#6b6947', () => { c.moveTo(28, 28); c.quadraticCurveTo(47, 6, 68, 27); c.lineTo(69, 31); c.quadraticCurveTo(45, 21, 29, 35); c.closePath(); });
-        for (let i = 0; i < 4; i++)
-            path(i % 2 ? '#85603f' : '#6f5138', '#4b432f', () => { c.ellipse(31 - i * .2, 61 + i * 7, 6 - i * .6, 5, .5, 0, Math.PI * 2); });
-        path('#c4b377', '', () => { c.ellipse(30, 90, 4, 3, 0, 0, Math.PI * 2); });
-        c.fillStyle = '#493f31';
-        c.beginPath();
-        c.arc(63, 44, 1.4, 0, Math.PI * 2);
-        c.fill();
-        c.strokeStyle = '#a67559';
-        c.lineWidth = 1;
-        c.beginPath();
-        c.moveTo(63, 53);
-        c.quadraticCurveTo(65, 55, 67, 52);
-        c.stroke();
-        path('#b5955d', '#5f573b', () => { c.moveTo(66, 94); c.lineTo(83, 94); c.lineTo(80, 109); c.lineTo(68, 109); c.closePath(); });
-        c.beginPath();
-        c.ellipse(75, 93, 7, 7, 0, Math.PI, Math.PI * 2);
-        c.strokeStyle = '#74613f';
-        c.stroke();
-        c.globalAlpha = .25;
-        c.strokeStyle = '#685235';
-        for (let i = 0; i < 4; i++) {
-            c.beginPath();
-            c.moveTo(67, 98 + i * 3);
-            c.lineTo(82, 98 + i * 3);
-            c.stroke();
-        }
-        c.globalAlpha = 1;
-        gameScene.textures.addCanvas('girl' + frame, canvas);
-    }
-}
 class ForestScene extends Phaser.Scene {
     constructor() {
         super('Forest');
@@ -214,16 +159,16 @@ class ForestScene extends Phaser.Scene {
         this.sparks = [];
         this.waypoints = [];
         this.walkTime = 0;
+        this.idleFrame = 8;
         this.previousNear = -1;
         this.ready = false;
     }
-    preload() { this.load.image('forest', 'assets/forest.png'); this.load.image('leaves', 'assets/leaves.png'); this.load.on('loaderror', () => toast('Не удалось загрузить часть леса. Обновите страницу.')); }
+    preload() { this.load.image('forest', 'assets/forest.png'); this.load.image('leaves', 'assets/leaves.png'); this.load.spritesheet('denim', 'assets/summer/denim.webp', { frameWidth: 320, frameHeight: 420, endFrame: 8 }); this.load.on('loaderror', () => toast('Не удалось загрузить часть леса. Обновите страницу.')); }
     create() {
         scene = this;
         this.add.image(0, 0, 'forest').setOrigin(0);
-        createGirl(this);
         this.shadow = this.add.ellipse(710, 850, 34, 13, 0x303d29, .25);
-        this.girl = this.add.sprite(710, 850, 'girl0').setOrigin(.5, .96).setScale(.66);
+        this.girl = this.add.sprite(710, 850, 'denim', this.idleFrame).setOrigin(.5, 406 / 420).setScale(.24);
         this.cameras.main.setBounds(0, 0, 1536, 1024);
         this.cameras.main.startFollow(this.girl, true, .045, .045);
         this.resize();
@@ -305,11 +250,13 @@ class ForestScene extends Phaser.Scene {
             this.girl.setPosition(Phaser.Math.Clamp(next.x, 25, 1510), Phaser.Math.Clamp(next.y, 40, 985));
             if (dx)
                 this.girl.setFlipX(dx < 0);
+            const walkFrameOffset = dy < 0 ? 0 : 4;
+            this.idleFrame = dy === 0 ? 8 : walkFrameOffset + 1;
             this.walkTime += delta;
-            this.girl.setTexture('girl' + Math.floor(this.walkTime / 115) % 8);
+            this.girl.setFrame(walkFrameOffset + Math.floor(this.walkTime / 115) % 4);
         }
         else
-            this.girl.setTexture('girl0');
+            this.girl.setFrame(this.idleFrame);
         this.shadow.setPosition(this.girl.x, this.girl.y - 1);
         nearest = -1;
         if (active) {
