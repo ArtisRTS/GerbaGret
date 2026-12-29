@@ -44,11 +44,9 @@
   const specimenOutline = 'M290 509 L325 439 Q340 410 354 373 Q337 359 325 345 L310 328 L302 309 L303 282 L309 255 L321 233 L343 220 L364 198 L387 194 L407 176 L428 175 L446 162 L463 152 L479 153 L491 143 L502 147 L558 96 L528 157 L528 182 L530 207 L525 227 L534 247 L528 268 L532 288 L523 316 L512 343 L487 364 L457 380 L426 385 L397 378 L380 369 Q362 367 354 386 L332 443 L297 513 Z';
   const oakOutline = 'M293 492 L308 436 Q310 424 305 415 Q294 409 304 395 Q314 387 301 375 Q292 358 306 354 Q321 358 317 345 Q303 332 299 316 Q296 301 306 294 Q316 286 326 303 Q342 317 343 307 Q346 294 325 281 Q311 274 306 254 Q302 233 319 230 Q332 224 344 240 Q363 268 369 247 Q373 230 352 211 Q329 187 337 173 Q351 144 376 174 Q398 203 395 171 Q384 131 402 123 Q417 113 426 137 Q435 152 444 138 Q459 99 480 103 Q488 104 492 112 Q496 121 505 111 Q521 95 530 118 Q536 128 527 145 Q518 157 542 158 Q563 157 556 183 Q550 203 527 211 Q507 221 531 224 Q550 225 556 244 Q560 263 542 276 Q517 286 476 280 Q453 278 463 293 Q472 296 490 300 Q512 307 509 328 Q504 349 483 348 Q457 351 430 340 Q407 337 420 352 Q434 357 438 369 Q446 390 418 385 Q389 376 380 381 Q369 386 382 399 Q390 410 378 410 Q353 403 344 419 Q338 428 327 431 L301 493 Z';
   const willowOutline = 'M268 527 L304 463 Q313 434 328 406 L350 367 L378 315 L407 270 L432 234 L462 196 L492 161 Q534 105 571 83 Q548 109 528 146 Q505 195 478 244 Q452 301 417 351 Q383 402 345 431 Q328 445 312 464 L274 529 Z';
-  const nib = [960, 382];
-  const pencilOutline = 'M956 383 L975 366 L1028 318 Q1019 310 1028 298 Q1028 270 1053 236 Q1077 208 1090 162 Q1121 87 1200 65 L1200 488 Q1175 477 1148 452 Q1119 467 1103 426 Q1072 434 1068 402 Q1058 389 1073 369 Q1056 354 1050 355 Q1006 377 956 383 Z';
-  const gripOutline = 'M1027 299 Q1021 278 1053 236 Q1077 208 1090 162 Q1121 87 1200 65 L1200 207 Q1150 235 1083 279 Q1040 310 1027 299 Z M1200 289 Q1061 258 1060 333 Q1061 351 1073 369 Q1058 389 1068 402 Q1072 434 1103 426 Q1119 467 1148 452 Q1175 477 1200 488 Z';
   const coverOutline = 'M332 106 Q327 86 348 77 L653 7 Q668 4 679 21 L808 446 Q817 463 798 473 L481 549 Q469 554 458 539 Z';
-  const waxOutline = 'M837 194 Q846 187 866 193 L945 225 Q954 231 954 244 Q952 257 941 263 L856 224 Q840 215 837 194 Z';
+  const waxTip = [837, 194];
+  const waxOutline = 'M837 194 Q839 189 847 192 L872 198 L947 234 Q955 239 949 251 Q945 262 937 260 L862 226 Q849 213 837 198 Z';
 
   const handwriting = [
     [[140, 286], [131, 310], [123, 344], [114, 382], [115, 389], [137, 387], [163, 374], [176, 355], [179, 336], [174, 324], [156, 317], [133, 319]],
@@ -71,7 +69,7 @@
     [[882, 329], [869, 325], [854, 335], [845, 352], [844, 367], [852, 377], [864, 372], [873, 358], [883, 328]],
     [[881, 333], [879, 353], [879, 369], [885, 377], [900, 370]],
     [[948, 327], [936, 322], [921, 325], [911, 336], [909, 346], [916, 354], [930, 352], [942, 337]],
-    [[909, 380], [927, 368], [940, 344], [950, 324], [945, 350], [945, 370], [951, 379], nib]
+    [[909, 380], [927, 368], [940, 344], [950, 324], [945, 350], [945, 370], [951, 379], [958, 382]]
   ];
 
   const crayonLines = [
@@ -126,20 +124,12 @@
     });
   }
 
-  function isolate(image, outline, soften = false) {
+  function isolate(image, outline) {
     const layer = makeCanvas();
     layer.save();
     layer.clip(new Path2D(outline));
     layer.drawImage(image, 0, 0);
     layer.restore();
-    if (soften) {
-      const edge = layer.createLinearGradient(1144, 0, width, 0);
-      edge.addColorStop(0, 'transparent');
-      edge.addColorStop(1, 'black');
-      layer.globalCompositeOperation = 'destination-out';
-      layer.fillStyle = edge;
-      layer.fillRect(1144, 0, width - 1144, height);
-    }
     return layer.canvas;
   }
 
@@ -190,14 +180,26 @@
       feather: 4
     };
     const emptySpread = clean(images.spread, [leafPatch, artPatch]);
+    // The birch close-up has a hand baked into the artwork. Prepare both
+    // stages from the same clean page so it never reappears during the fade.
+    const tile = [652, 518, 210, 134];
+    const writing = clean(images.writing, [{
+      outline: 'M955 381 L962 359 L1007 323 L1007 269 L1058 185 L1081 95 L1157 24 H1240 V575 L1065 530 L1004 434 L955 400 Z',
+      tile, feather: 4
+    }, {
+      outline: 'M957 376 L974 360 L988 386 L957 394 Z', tile, feather: 1
+    }]);
+    const blankWriting = clean(writing, [{
+      outline: 'M105 274 H198 V311 H975 V430 H101 V307 Z M316 286 H359 V314 H316 Z M629 269 H679 V320 H629 Z',
+      tile, feather: 3
+    }]);
     return {
       ...images,
       artPatch,
+      writing, blankWriting,
       emptySpread,
       blankTurn: restoreMargins(emptySpread, emptySpread),
       coverFace: isolate(images.cover, coverOutline),
-      pencil: isolate(images.writing, pencilOutline, true),
-      grip: isolate(images.writing, gripOutline, true),
       wax: isolate(images.cover, waxOutline)
     };
   }
@@ -218,17 +220,10 @@
 
   function collectArtwork(images, species) {
     const unsignedSpread = clean(images.spread, [images.artPatch]);
-    const writingPaper = [818, 477, 205, 138];
-    const blankWriting = clean(images.writing, [
-      { outline: 'M105 274 H198 V311 H957 V430 H101 V307 Z M316 286 H359 V314 H316 Z M629 269 H679 V320 H629 Z', tile: writingPaper, feather: 3 },
-      { outline: 'M944 384 Q954 361 1003 318 Q1020 277 1050 220 Q1082 120 1136 80 L1200 53 H1220 V542 Q1154 539 1112 510 Q1065 491 1024 454 L967 426 Z', tile: writingPaper, feather: 14 }
-    ]);
-
     return {
       ...images,
       finishedTurn: restoreMargins(images.spread, images.emptySpread),
       unsignedSpread,
-      blankWriting,
       specimen: isolate(images.spread, { birch: specimenOutline, oak: oakOutline, willow: willowOutline }[species]),
       drawing: trace({ birch: crayonLines, oak: oakCrayon, willow: willowCrayon }[species]),
       species
@@ -581,6 +576,16 @@
     layerImage(context, art.unsignedSpread, fixing);
   }
 
+  function drawWax(context, art, x, y, opacity, tilt = 0, scale = .69) {
+    if (opacity <= 0) return;
+    context.save();
+    context.shadowColor = 'rgba(67, 40, 13, .35)';
+    context.shadowBlur = 3 * scale;
+    context.shadowOffsetY = 5 * scale;
+    moveSprite(context, art.wax, waxTip, x, y, scale, -1.04 + tilt, opacity);
+    context.restore();
+  }
+
   function drawCrayon(context, brushLayer, art, progress) {
     layerImage(context, art.unsignedSpread);
     const drawingPage = art.crayonSpread || art.spread;
@@ -603,8 +608,7 @@
     const lift = -26 * ease(range(progress, .87, 1)) - (lifted ? 4 : 0);
     const toolOpacity = ease(range(progress, 0, .055)) * (1 - ease(range(progress, .88, 1)));
     const [x, y] = tip;
-    moveSprite(context, art.wax, [837, 194], x, y + lift, .59, -.84, toolOpacity);
-    moveSprite(context, art.grip, [960, 382], x + 9, y + lift - 3, .30, .13, toolOpacity);
+    drawWax(context, art, x, y + lift, toolOpacity, Math.sin(progress * 42) * .06);
   }
 
   function drawWriting(context, brushLayer, art, progress) {
@@ -617,11 +621,8 @@
     layerImage(context, art.writing, ease(range(progress, .92, .99)));
     context.restore();
     const [x, y] = tip;
-    const handEntry = 1 - ease(range(progress, 0, .08));
-    moveSprite(context, art.pencil, nib, x + 88 * handEntry, y + 90 * handEntry - (lifted ? 5 : 0),
-      mix(.84, 1, range(writing, .74, 1)),
-      Math.sin(writing * Math.PI * 12) * .034);
-    layerImage(context, art.writing, ease(range(progress, .965, 1)));
+    const opacity = ease(range(progress, 0, .045)) * (1 - ease(range(progress, .92, 1)));
+    drawWax(context, art, x, y - (lifted ? 5 : 0), opacity, Math.sin(writing * Math.PI * 12) * .034, 1.66);
     return clamp(x - portraitWidth * .62, 0, width - portraitWidth);
   }
 
@@ -637,9 +638,11 @@
     context.clip();
     layerImage(context, art.spread);
     context.restore();
-    const [x, y] = progress < .79 ? [titleX, 368] : [latinX, 404];
-    moveSprite(context, art.pencil, nib, x, y + Math.sin(progress * 96) * 5, .35,
-      Math.sin(progress * 72) * .06, ease(range(progress, 0, .06)) * (1 - ease(range(progress, .94, 1))));
+    const lift = ease(range(progress, .77, .79));
+    const x = mix(titleX, latinX, lift);
+    const y = mix(368, 404, lift) - Math.sin(lift * Math.PI) * 14;
+    drawWax(context, art, x, y + Math.sin(progress * 96) * 5,
+      ease(range(progress, 0, .06)) * (1 - ease(range(progress, .94, 1))), Math.sin(progress * 72) * .06);
   }
 
   function drawNewWriting(context, art, progress) {
@@ -654,8 +657,8 @@
     const y = mix(title.y, latin.y, lift) - 6 - Math.sin(lift * Math.PI) * 16;
     const toolOpacity = ease(range(progress, 0, .08)) * (1 - ease(range(progress, .94, 1)));
     const arrival = 1 - ease(range(progress, 0, .08));
-    moveSprite(context, art.pencil, nib, x + 55 * arrival, y + 38 * arrival + Math.sin(progress * 128) * 4,
-      .35, Math.sin(progress * 72) * .045, toolOpacity);
+    drawWax(context, art, x + 55 * arrival, y + 38 * arrival + Math.sin(progress * 128) * 4,
+      toolOpacity, Math.sin(progress * 72) * .045);
   }
 
   function renderFrame(scene, frame, brush, art, time, still) {
