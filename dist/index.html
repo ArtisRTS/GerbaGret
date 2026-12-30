@@ -4,8 +4,8 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#253824">
   <title>Тихий гербарий · Летняя тропа и Сибирь</title>
-  <link rel="stylesheet" href="summer.css?v=7"><link rel="stylesheet" href="journal.css?v=4">
-  <link rel="stylesheet" href="observations.css?v=7">
+  <link rel="stylesheet" href="summer.css?v=8"><link rel="stylesheet" href="journal.css?v=4">
+  <link rel="stylesheet" href="observations.css?v=8">
 </head>
 <body>
   <canvas id="forest" aria-label="Летняя тропа. Нажмите на дорожку, чтобы идти, или на лист, чтобы поднять его."></canvas>
@@ -20,7 +20,7 @@
       </button>
       <button class="glass round" id="help" aria-label="Как играть" title="Как играть">?</button>
       <button class="glass" id="notes" aria-label="Наблюдения" title="Наблюдения · N">
-        <svg viewBox="0 0 24 24"><path d="M12 8C6-2 0 9 8 11c-9 2-3 12 3 5-1 9 10 6 5-2 9 4 10-9 1-6 4-9-7-9-5 0Z"/><circle cx="12.5" cy="11.5" r="2"/></svg><span>Наблюдения</span><b id="seen">0 / 18</b>
+        <svg viewBox="0 0 24 24"><path d="M12 8C6-2 0 9 8 11c-9 2-3 12 3 5-1 9 10 6 5-2 9 4 10-9 1-6 4-9-7-9-5 0Z"/><circle cx="12.5" cy="11.5" r="2"/></svg><span>Наблюдения</span><b id="seen">0 / 24</b>
       </button>
       <button class="glass" id="album" aria-label="Открыть гербарий">
         <svg viewBox="0 0 28 24"><path d="M14 6Q9 2 2 4v16q7-2 12 1 5-3 12-1V4q-7-2-12 2v15M7 15q1-4 4-6-6 0-4 6zM18 9l5-1m-5 4 5-1m-5 4 4-.7"/></svg><span>Гербарий</span><b id="count">0 / 30</b>
@@ -48,6 +48,7 @@
     <section id="atlas" hidden>
       <h2>Карта прогулки</h2>
       <div id="pins"></div>
+      <button id="herbs" hidden>Травы и кустарники Сибири →</button>
       <p>Нажмите на название, чтобы перейти в это место.</p>
     </section>
     <section id="collection">
@@ -66,5 +67,5 @@
     </section>
     <a href="autumn.html">Перейти в осенний лес →</a>
   </dialog>
-  <script src="forest-audio.js"></script><script src="species.js?v=7"></script><script src="observations.js?v=7"></script><script src="journal.js?v=7"></script><script src="summer.js?v=7"></script>
+  <script src="forest-audio.js"></script><script src="species.js?v=7"></script><script src="observations.js?v=8"></script><script src="journal.js?v=7"></script><script src="summer.js?v=8"></script>
 </body></html>

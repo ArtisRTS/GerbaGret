@@ -115,6 +115,9 @@ footer.hud{bottom:max(24px,env(safe-area-inset-bottom))}
 #pins .ridge{left:24%;top:19%}#pins .altai{left:76%;top:19%}
 #pins.siberia button{white-space:normal;max-width:48%;width:max-content}
 #pins.siberia b{white-space:nowrap}
+#paper #herbs{color:#374828;font:600 23px/1.15 Caveat,Georgia,serif;margin-top:6px;text-decoration:none}
+#paper #herbs:hover{text-decoration:underline}
+#paper #herbs:not([hidden])+p{display:none}
 @media(max-width:860px),(max-height:500px){
   #travel{font-size:15px;padding:0 12px;gap:5px}
   #tip{max-width:calc(100% - 240px);margin-right:58px}

@@ -17,11 +17,11 @@ const summerAreas = new Map([
   ['pines', ['Хвойный бор', 'В бор']],
 ]);
 const siberianAreas = new Map([
-  ['taiga', ['Кедровая тайга', 'В тайгу', ['cedar', 'fir'], ['lingonberry']]],
+  ['taiga', ['Кедровая тайга', 'В тайгу', ['cedar', 'fir'], ['lingonberry', 'peony']]],
   ['marsh', ['Моховое болото', 'На болото', ['dwarfbirch', 'rosemary'], ['cloudberry', 'cranberry']]],
-  ['ridge', ['Каменная россыпь', 'К камням', ['stonepine', 'juniper'], ['bergenia', 'edelweiss']]],
-  ['altai', ['Алтайский луг', 'На Алтай', ['caragana', 'honeysuckle'], ['globeflower', 'martagon']]],
-  ['katun', ['Берег Катуни', 'К Катуни', ['buckthorn', 'laurelpoplar'], ['fireweed']]],
+  ['ridge', ['Каменная россыпь', 'К камням', ['stonepine', 'juniper'], ['bergenia', 'edelweiss', 'redbrush', 'sagan']]],
+  ['altai', ['Алтайский луг', 'На Алтай', ['caragana', 'honeysuckle'], ['globeflower', 'martagon', 'maral', 'redroot']]],
+  ['katun', ['Берег Катуни', 'К Катуни', ['buckthorn', 'laurelpoplar'], ['fireweed', 'goldenroot']]],
   ['baikal', ['Байкальская бухта', 'К Байкалу', ['dahurian', 'siberianapple'], ['thyme']]],
 ]);
 const areas = new Map([...summerAreas, ...siberianAreas]);
@@ -464,7 +464,7 @@ function verifySiberianCrossings(session) {
 function verifyMarks(session) {
   const area = session.position()?.area;
   const items = session.observations.filter(item => item.area === area);
-  assert(items.length >= 1 && items.length <= 2, 'Expected one or two observations in ' + area);
+  assert(items.length >= 1, 'Expected at least one observation in ' + area);
   const marks = session.el('marks').querySelectorAll('button');
   assert.deepEqual(marks.map(button => button.getAttribute('aria-label')).sort(),
     items.map(item => 'Рассмотреть. ' + item.name).sort());
@@ -537,6 +537,34 @@ function collect(session, action, count) {
 }
 
 async function main() {
+  const herbs = ['maral', 'redbrush', 'goldenroot', 'peony', 'redroot', 'sagan'];
+  const oldNotes = observationIds.filter(id => !herbs.includes(id));
+  const previousNotes = await start(new Map([[observationsKey, JSON.stringify(oldNotes)]]));
+  previousNotes.seen(18);
+  const ogonek = previousNotes.observations.find(item => item.id === 'globeflower');
+  assert.equal(ogonek.name, 'Огонёк');
+  assert.equal(ogonek.botanical, 'Купальница азиатская');
+  previousNotes.open('travel');
+  assert.equal(previousNotes.el('herbs').hidden, false);
+  previousNotes.el('herbs').click();
+  assert.equal(previousNotes.note.region, 'siberia');
+  for (const id of herbs) {
+    const item = previousNotes.observations.find(item => item.id === id);
+    assert(item.botanical && item.latin && item.strokes.length);
+    assert(fs.statSync(path.join(dist, 'assets', 'observations', id + '.webp')).size > 0);
+    if (!previousNotes.note) previousNotes.el('notes').click();
+    const { onSeek } = previousNotes.note;
+    previousNotes.closeNote();
+    onSeek(id);
+    previousNotes.until(() => previousNotes.note, 'Missing observation for ' + id);
+    assert.equal(previousNotes.note.id, id);
+    assert.equal(previousNotes.position().area, item.area);
+    previousNotes.closeNote();
+    previousNotes.tick(120);
+  }
+  mapTo(previousNotes, 'altai');
+  assert(buttonFor(previousNotes, 'marks', 'Огонёк').classList.contains('recorded'));
+  console.log('PASS six Siberian plants reachable through notes and all previous sketches retained including Огонёк');
   const oldIds = ['birch', 'oak', 'willow'];
   const migrated = await start(new Map([[collectionKey, oldIds.join(',')]]));
   verifyCatalog(migrated);
@@ -588,14 +616,14 @@ async function main() {
     [walkKey, JSON.stringify({ area: 'baikal', branch: 0, d: 80 })],
     [observationsKey, JSON.stringify(observationIds)],
   ]));
-  siberianSave.seen(18);
+  siberianSave.seen(observationsTotal);
   assert.equal(siberianSave.el('place').textContent, 'Байкальская бухта');
   assert(siberianSave.el('marks').querySelectorAll('button').every(button => button.classList.contains('recorded')));
   const lastSiberian = collect(siberianSave, () => siberianSave.el('guide').click(), 12);
   assert.equal(lastSiberian, 'cedar', 'Guide left Siberia while it still had an uncollected leaf');
   const firstSummer = collect(siberianSave, () => siberianSave.el('guide').click(), 13);
   assert(summerIds.includes(firstSummer), 'Guide did not return to summer after finishing Siberia');
-  console.log('PASS 18 observations on reload and guide priority from Siberia');
+  console.log('PASS all observations on reload and guide priority from Siberia');
 
   const fresh = await start();
   fresh.count(0);
@@ -670,7 +698,7 @@ async function main() {
   console.log('PASS 12 map destinations and 13 reversible crossings across both regions');
 
   verifyObservations(loaded);
-  console.log('PASS all 18 observation markers, approach to a marker and cross-regional seeking from the contents');
+  console.log('PASS all ' + observationsTotal + ' observation markers, approach to a marker and cross-regional seeking from the contents');
 
   loaded.open('album');
   loaded.el('restart').click();

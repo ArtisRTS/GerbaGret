@@ -129,7 +129,9 @@
         lingonberry: { x: 717, y: 611 }, cloudberry: { x: 938, y: 641 }, cranberry: { x: 549, y: 407 },
         bergenia: { x: 1193, y: 449 }, edelweiss: { x: 655, y: 598 },
         globeflower: { x: 937, y: 757 }, martagon: { x: 438, y: 414 },
-        fireweed: { x: 777, y: 513 }, thyme: { x: 767, y: 623 }
+        fireweed: { x: 777, y: 513 }, thyme: { x: 767, y: 623 },
+        maral: { x: 731, y: 504 }, redbrush: { x: 1074, y: 641 }, goldenroot: { x: 483, y: 634 },
+        peony: { x: 983, y: 358 }, redroot: { x: 1284, y: 614 }, sagan: { x: 901, y: 358 }
     };
     const leaves = window.herbariumSpecies.map(entry => {
         const old = original.find(l => l.id === entry.id);
@@ -311,12 +313,12 @@
             inspecting = item;
         });
     }
-    function observe(item) {
+    function observe(item, region = regionOf(area)) {
         if (!ready || book || action || paper.open)
             return;
         book = true;
         const known = item && notes.has(item.id);
-        notes.open({ id: item?.id, region: regionOf(area), onCue: audio.cue, onClose: () => {
+        notes.open({ id: item?.id, region, onCue: audio.cue, onClose: () => {
                 book = false;
                 refresh();
                 if (item && !known && notes.has(item.id)) {
@@ -330,6 +332,7 @@
             } });
     }
     el('notes').onclick = () => observe();
+    el('herbs').onclick = () => { paper.close(); observe(undefined, 'siberia'); };
     function journal(l, replay = false) {
         book = true;
         paper.close();
@@ -384,6 +387,7 @@
         const pins = el('pins');
         pins.replaceChildren();
         pins.classList.toggle('siberia', browsing === 'siberia');
+        el('herbs').hidden = browsing !== 'siberia';
         for (const a of regions[browsing]) {
             const btn = document.createElement('button'), count = document.createElement('b');
             btn.className = a;
@@ -427,11 +431,15 @@
     el('map').onclick = () => menu('atlas');
     el('travel').onclick = () => menu('atlas', regionOf(area) === 'summer' ? 'siberia' : 'summer');
     function openLinkedMap() {
-        if (window.location?.hash !== '#siberia' || !ready || action || book)
+        const link = window.location?.hash;
+        if ((link !== '#siberia' && link !== '#herbs') || !ready || action || book)
             return;
         if (paper.open)
             paper.close();
-        menu('atlas', 'siberia');
+        if (link === '#herbs')
+            observe(undefined, 'siberia');
+        else
+            menu('atlas', 'siberia');
         // A normal refresh should resume the walk after arriving from a shared link.
         window.history.replaceState(null, '', window.location.pathname + window.location.search);
     }
@@ -770,8 +778,8 @@
             area === 'woods' && found.size > 0 && !leaves.some(l => regionOf(l.area) === 'siberia' && found.has(l.id)) ? 'Откройте «Сибирь» рядом с картой, чтобы выбрать новую тропу.' :
                 !remaining(area).length ? 'Откройте карту, чтобы продолжить прогулку' :
                     'Нажмите на тропинку или на мерцающий листочек', 10);
-        requestAnimationFrame(render);
-        openLinkedMap();
+        // Paint the current trail behind the album before the modal pauses rendering.
+        requestAnimationFrame(now => { render(now); openLinkedMap(); });
         // Warm the other paths after the first frame is scheduled, without blocking play.
         for (const a of areas)
             if (a !== area)
