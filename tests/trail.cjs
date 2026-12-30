@@ -7,7 +7,8 @@ const vm = require('node:vm');
 const dist = path.resolve(process.argv[2] || 'dist');
 const collectionKey = 'gerbagret.summer.1';
 const walkKey = 'gerbagret.walk.2';
-const areas = new Map([
+const observationsKey = 'quiet-herbarium-observations-v1';
+const summerAreas = new Map([
   ['woods', ['Берёзовая опушка', 'На опушку']],
   ['grove', ['Тенистая роща', 'В рощу']],
   ['brook', ['У ручья', 'К ручью']],
@@ -15,6 +16,18 @@ const areas = new Map([
   ['meadow', ['Цветущий луг', 'На луг']],
   ['pines', ['Хвойный бор', 'В бор']],
 ]);
+const siberianAreas = new Map([
+  ['taiga', ['Кедровая тайга', 'В тайгу', ['cedar', 'fir'], ['lingonberry']]],
+  ['marsh', ['Моховое болото', 'На болото', ['dwarfbirch', 'rosemary'], ['cloudberry', 'cranberry']]],
+  ['ridge', ['Каменная россыпь', 'К камням', ['stonepine', 'juniper'], ['bergenia', 'edelweiss']]],
+  ['altai', ['Алтайский луг', 'На Алтай', ['caragana', 'honeysuckle'], ['globeflower', 'martagon']]],
+  ['katun', ['Берег Катуни', 'К Катуни', ['buckthorn', 'laurelpoplar'], ['fireweed']]],
+  ['baikal', ['Байкальская бухта', 'К Байкалу', ['dahurian', 'siberianapple'], ['thyme']]],
+]);
+const areas = new Map([...summerAreas, ...siberianAreas]);
+const regionAreas = new Map([['summer', summerAreas], ['siberia', siberianAreas]]);
+const regionOf = area => siberianAreas.has(area) ? 'siberia' : 'summer';
+const siberianRing = [...siberianAreas.keys()];
 const approach = new Map([
   ['woods:grove', [317, 199]], ['grove:woods', [1203, 733]],
   ['woods:brook', [1240, 519]], ['brook:woods', [321, 780]],
@@ -32,8 +45,12 @@ const previousIds = [
   'oak', 'birch', 'willow', 'rowan', 'linden', 'maple',
   'aspen', 'alder', 'apple', 'pear', 'cherry', 'plum',
 ];
-const expectedIds = [...previousIds, 'ash', 'elm', 'birdcherry', 'pine', 'spruce', 'larch'];
-const observationsTotal = 9;
+const summerIds = [...previousIds, 'ash', 'elm', 'birdcherry', 'pine', 'spruce', 'larch'];
+const siberianIds = [...siberianAreas.values()].flatMap(([, , leaves]) => leaves);
+const expectedIds = [...summerIds, ...siberianIds];
+const summerObservationIds = ['strawberry', 'bell', 'porcini', 'bolete', 'raspberry', 'clover', 'daisy', 'bilberry', 'chanterelle'];
+const observationIds = [...summerObservationIds, ...[...siberianAreas.values()].flatMap(([, , , marks]) => marks)];
+const observationsTotal = observationIds.length;
 
 const read = file => fs.readFileSync(path.join(dist, file), 'utf8');
 const escapePattern = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -312,19 +329,27 @@ async function start(entries = new Map()) {
 }
 
 function verifyCatalog(session) {
-  assert.deepEqual(session.species.map(species => species.id), expectedIds);
-  assert.deepEqual(Array.from(new Set(session.species.map(species => species.area))), [...areas.keys()]);
+  assert.deepEqual(session.species.filter(species => summerAreas.has(species.area)).map(species => species.id), summerIds);
+  assert.deepEqual(session.species.map(species => species.id).sort(), [...expectedIds].sort());
+  assert.deepEqual(new Set(session.species.map(species => species.area)), new Set(areas.keys()));
   assert.equal(session.observations.length, observationsTotal);
-  assert.equal(new Set(session.observations.map(item => item.id)).size, observationsTotal);
+  assert.deepEqual(session.observations.map(item => item.id).sort(), [...observationIds].sort());
   assert.deepEqual(new Set(session.observations.map(item => item.area)), new Set(areas.keys()));
+  for (const [area, [title, , leaves, marks]] of siberianAreas) {
+    const species = session.species.filter(species => species.area === area);
+    assert.deepEqual(species.map(species => species.id).sort(), [...leaves].sort(), title);
+    assert(species.every(species => species.place === title), 'Incorrect species location label for ' + title);
+    assert.deepEqual(session.observations.filter(item => item.area === area).map(item => item.id).sort(), [...marks].sort(), title);
+  }
 }
 
-function verifyAlbum(session, expectedFound) {
+function verifyAlbum(session, expectedFound, region = regionOf(session.position()?.area)) {
   assert(session.el('paper').open, 'The album dialog should be open');
+  const localAreas = regionAreas.get(region);
   const pages = session.el('pages');
-  assert.equal(pages.querySelectorAll('button').length, expectedIds.length);
-  assert.equal(pages.children.length, areas.size, 'Album should have six area groups');
-  for (const [area, [name]] of areas) {
+  assert.equal(pages.querySelectorAll('button').length, region === 'summer' ? summerIds.length : siberianIds.length);
+  assert.equal(pages.children.length, localAreas.size, 'Album should have six area groups for ' + region);
+  for (const [area, [name]] of localAreas) {
     const group = pages.children.find(node => node.querySelector('h3')?.textContent === name);
     assert(group, 'Missing album section for ' + name);
     const speciesInArea = session.species.filter(species => species.area === area);
@@ -338,17 +363,40 @@ function verifyAlbum(session, expectedFound) {
   }
 }
 
+function verifyMap(session, region) {
+  assert(session.el('paper').open, 'The map dialog should be open');
+  const localAreas = regionAreas.get(region);
+  assert.equal(session.el('pins').querySelectorAll('button').length, localAreas.size);
+  for (const [name] of localAreas.values()) buttonFor(session, 'pins', name);
+}
+
+function chooseRegion(session, region) {
+  assert(session.el('paper').open);
+  const previousPosition = session.position();
+  const previousPlace = session.el('place').textContent;
+  session.el(region).click();
+  assert(session.el('paper').open, 'Selecting a region closed the dialog');
+  session.tick(120);
+  assert.deepEqual(session.position(), previousPosition, 'Selecting a region moved the walker');
+  assert.equal(session.el('place').textContent, previousPlace, 'Selecting a region changed the displayed location');
+}
+
 function mapTo(session, area) {
   session.open('map');
+  const currentRegion = regionOf(session.position()?.area);
+  const targetRegion = regionOf(area);
+  verifyMap(session, currentRegion);
+  if (targetRegion !== currentRegion) {
+    chooseRegion(session, targetRegion);
+    verifyMap(session, targetRegion);
+  }
   const [name] = areas.get(area);
-  const pins = session.el('pins').querySelectorAll('button');
-  assert.equal(pins.length, areas.size);
-  for (const [areaName] of areas.values()) buttonFor(session, 'pins', areaName);
   buttonFor(session, 'pins', name).click();
   assert(!session.el('paper').open, 'Selecting a map area should close the dialog');
   session.until(() => session.position()?.area === area, 'Map travel did not reach ' + area);
   session.tick(300);
   assert.equal(session.position()?.area, area);
+  assert.equal(session.el('place').textContent, name);
   assert(!session.book, 'Map travel should not open a journal');
 }
 
@@ -366,6 +414,51 @@ function exitTo(session, from, to) {
   session.until(() => session.position()?.area === to, 'Exit did not reach ' + to);
   session.tick(300);
   assert.equal(session.position()?.area, to);
+  assert.equal(session.el('place').textContent, areas.get(to)[0]);
+}
+
+function verifyRegionalTravel(session) {
+  for (const [from, to] of [['summer', 'siberia'], ['siberia', 'summer']]) {
+    const startingArea = regionAreas.get(from).keys().next().value;
+    const destination = regionAreas.get(to).keys().next().value;
+    mapTo(session, startingArea);
+    session.open('album');
+    verifyAlbum(session, expectedIds, from);
+    chooseRegion(session, to);
+    verifyAlbum(session, expectedIds, to);
+    chooseRegion(session, from);
+    verifyAlbum(session, expectedIds, from);
+    session.close();
+
+    const startingPosition = session.position();
+    session.open('travel');
+    verifyMap(session, to);
+    session.tick(120);
+    assert.deepEqual(session.position(), startingPosition, 'Travel opened a map and changed the trail position');
+    chooseRegion(session, from);
+    verifyMap(session, from);
+    chooseRegion(session, to);
+    verifyMap(session, to);
+    buttonFor(session, 'pins', areas.get(destination)[0]).click();
+    assert(!session.el('paper').open, 'Selecting an interregional destination should close the map');
+    session.until(() => session.position()?.area === destination, 'Travel did not reach ' + destination);
+    session.tick(300);
+    assert.equal(session.el('place').textContent, areas.get(destination)[0]);
+  }
+}
+
+function verifySiberianCrossings(session) {
+  mapTo(session, siberianRing[0]);
+  for (const [index, area] of siberianRing.entries()) {
+    const backward = siberianRing[(index + siberianRing.length - 1) % siberianRing.length];
+    const forward = siberianRing[(index + 1) % siberianRing.length];
+    assert.deepEqual(session.el('exits').querySelectorAll('button').map(button => button.textContent),
+      [areas.get(backward)[1], areas.get(forward)[1]], 'Unexpected Siberian exits for ' + area);
+    exitTo(session, area, forward);
+    exitTo(session, forward, area);
+    exitTo(session, area, forward);
+  }
+  assert.equal(session.position()?.area, siberianRing[0], 'Siberian trail did not close its loop');
 }
 
 function verifyMarks(session) {
@@ -402,20 +495,26 @@ function verifyObservations(session) {
   session.tick(120);
   assert(!session.note, 'The closed observation reopened without an action');
 
-  const remote = session.observations.find(item => item.area !== local.area);
-  assert(remote, 'No observation is available in a different area');
-  session.el('notes').click();
-  assert(session.note, 'The observations button did not open the contents');
-  assert.equal(session.note.id, undefined, 'The contents opened an individual observation');
-  const { onSeek } = session.note;
-  session.closeNote();
-  onSeek(remote.id);
-  session.until(() => session.note, 'Seeking ' + remote.name + ' did not open its observation');
-  assert.equal(session.note.id, remote.id);
-  assert.equal(session.position()?.area, remote.area, 'Seeking an observation did not reach its area');
-  session.closeNote();
-  session.tick(120);
-  assert(!session.note, 'The closed observation reopened after seeking');
+  const localRegion = regionOf(local.area);
+  const remotes = [
+    session.observations.find(item => item.area !== local.area && regionOf(item.area) === localRegion),
+    session.observations.find(item => regionOf(item.area) !== localRegion),
+  ];
+  for (const remote of remotes) {
+    assert(remote, 'No observation is available in the intended area');
+    session.el('notes').click();
+    assert(session.note, 'The observations button did not open the contents');
+    assert.equal(session.note.id, undefined, 'The contents opened an individual observation');
+    const { onSeek } = session.note;
+    session.closeNote();
+    onSeek(remote.id);
+    session.until(() => session.note, 'Seeking ' + remote.name + ' did not open its observation');
+    assert.equal(session.note.id, remote.id);
+    assert.equal(session.position()?.area, remote.area, 'Seeking an observation did not reach its area');
+    session.closeNote();
+    session.tick(120);
+    assert(!session.note, 'The closed observation reopened after seeking');
+  }
 }
 
 function collect(session, action, count) {
@@ -462,6 +561,42 @@ async function main() {
   assert.deepEqual(previous.found().sort(), [...previousIds, expansionLeaf].sort());
   console.log('PASS all 12 legacy discoveries retained when picking a new leaf');
 
+  const oldPosition = { area: 'garden', branch: 1, d: 80 };
+  const summerSave = await start(new Map([
+    [collectionKey, summerIds.join(',')],
+    [walkKey, JSON.stringify(oldPosition)],
+    [observationsKey, JSON.stringify(summerObservationIds)],
+  ]));
+  summerSave.count(18);
+  summerSave.seen(9);
+  assert.equal(summerSave.el('place').textContent, 'Старый сад');
+  summerSave.entries.delete(walkKey);
+  summerSave.pagehide();
+  assert.deepEqual(summerSave.position(), oldPosition);
+  summerSave.open('album');
+  verifyAlbum(summerSave, summerIds, 'summer');
+  chooseRegion(summerSave, 'siberia');
+  verifyAlbum(summerSave, summerIds, 'siberia');
+  summerSave.close();
+  const firstSiberian = collect(summerSave, () => summerSave.el('guide').click(), 19);
+  assert(siberianIds.includes(firstSiberian), 'Guide did not continue in Siberia after finishing summer');
+  assert.deepEqual(summerSave.found().sort(), [...summerIds, firstSiberian].sort());
+  console.log('PASS migration of all 18 summer leaves, nine observations and the summer trail position');
+
+  const siberianSave = await start(new Map([
+    [collectionKey, siberianIds.filter(id => id !== 'cedar').join(',')],
+    [walkKey, JSON.stringify({ area: 'baikal', branch: 0, d: 80 })],
+    [observationsKey, JSON.stringify(observationIds)],
+  ]));
+  siberianSave.seen(18);
+  assert.equal(siberianSave.el('place').textContent, 'Байкальская бухта');
+  assert(siberianSave.el('marks').querySelectorAll('button').every(button => button.classList.contains('recorded')));
+  const lastSiberian = collect(siberianSave, () => siberianSave.el('guide').click(), 12);
+  assert.equal(lastSiberian, 'cedar', 'Guide left Siberia while it still had an uncollected leaf');
+  const firstSummer = collect(siberianSave, () => siberianSave.el('guide').click(), 13);
+  assert(summerIds.includes(firstSummer), 'Guide did not return to summer after finishing Siberia');
+  console.log('PASS 18 observations on reload and guide priority from Siberia');
+
   const fresh = await start();
   fresh.count(0);
   fresh.open('album');
@@ -478,16 +613,19 @@ async function main() {
   const picked = new Set([first, second]);
   for (let count = 3; count <= expectedIds.length; count++) {
     const currentArea = fresh.position().area;
+    const currentRegion = regionOf(currentArea);
     const hasLocalLeaf = fresh.species.some(species => species.area === currentArea && !picked.has(species.id));
+    const hasRegionalLeaf = fresh.species.some(species => regionOf(species.area) === currentRegion && !picked.has(species.id));
     const id = collect(fresh, () => fresh.el('guide').click(), count);
     assert(!picked.has(id), 'Guide repeated a previously collected leaf: ' + id);
     if (hasLocalLeaf) assert.equal(fresh.position().area, currentArea, 'Guide left an area with leaves to collect');
+    if (hasRegionalLeaf) assert.equal(regionOf(fresh.position().area), currentRegion, 'Guide left a region with leaves to collect');
     picked.add(id);
   }
   assert.deepEqual([...picked].sort(), [...expectedIds].sort());
   assert.equal(fresh.cues.filter(cue => cue === 'leaf').length, expectedIds.length);
   assert.equal(fresh.el('guide').hidden, true);
-  console.log('PASS all 18 collections, local and cross-area guide, album search and return from every new journal');
+  console.log('PASS all 30 collections, local and regional guide priority, album search and return from every new journal');
 
   const savedPosition = fresh.position();
   assert(Number.isInteger(savedPosition.branch) && Number.isFinite(savedPosition.d) && savedPosition.d >= 0, 'Invalid saved path position');
@@ -501,18 +639,25 @@ async function main() {
   assert.deepEqual(loaded.position(), savedPosition, 'Reload did not retain saved trail position');
   loaded.open('album');
   verifyAlbum(loaded, expectedIds);
-  for (const species of loaded.species) {
-    buttonFor(loaded, 'pages', species.name).click();
-    assert(loaded.book?.replay, 'Existing page did not open in replay mode: ' + species.id);
-    assert.equal(loaded.book.species, species.id);
-    assert(!loaded.el('paper').open, 'The game dialog should close for the replay');
-    loaded.closeBook();
-    assert(loaded.el('paper').open, 'Replay should return to the album');
-    loaded.count(expectedIds.length);
+  for (const region of regionAreas.keys()) {
+    chooseRegion(loaded, region);
+    verifyAlbum(loaded, expectedIds, region);
+    for (const species of loaded.species.filter(species => regionOf(species.area) === region)) {
+      buttonFor(loaded, 'pages', species.name).click();
+      assert(loaded.book?.replay, 'Existing page did not open in replay mode: ' + species.id);
+      assert.equal(loaded.book.species, species.id);
+      assert(!loaded.el('paper').open, 'The game dialog should close for the replay');
+      loaded.closeBook();
+      verifyAlbum(loaded, expectedIds, region);
+      loaded.count(expectedIds.length);
+    }
   }
   assert.deepEqual(loaded.position(), savedPosition, 'Journal replay changed the saved trail position');
   loaded.close();
-  console.log('PASS collection and position retained on reload and all 18 pages can reopen and return to the album');
+  console.log('PASS collection and position retained on reload and all 30 replays return to the correct album region');
+
+  verifyRegionalTravel(loaded);
+  console.log('PASS both region switches and map travel between summer and Siberia');
 
   for (const area of [...areas.keys()].filter(area => area !== savedPosition.area)) mapTo(loaded, area);
   mapTo(loaded, savedPosition.area);
@@ -521,10 +666,11 @@ async function main() {
     exitTo(loaded, from, to);
     exitTo(loaded, to, from);
   }
-  console.log('PASS six map destinations and seven reversible trail crossings');
+  verifySiberianCrossings(loaded);
+  console.log('PASS 12 map destinations and 13 reversible crossings across both regions');
 
   verifyObservations(loaded);
-  console.log('PASS all nine observation markers, approach to a marker and cross-area seeking from the contents');
+  console.log('PASS all 18 observation markers, approach to a marker and cross-regional seeking from the contents');
 
   loaded.open('album');
   loaded.el('restart').click();

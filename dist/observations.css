@@ -78,12 +78,39 @@
 
 .forest-notes__close:hover, .forest-notes__secondary:hover { background: #fff9e8; }
 
+.forest-notes__regions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding-top: 13px;
+}
+
+.forest-notes__regions button {
+  min-height: 44px;
+  padding: 6px 13px;
+  border: 1px solid #91774b80;
+  border-radius: 6px;
+  background: #fff8e49c;
+  color: #58472e;
+  font-size: 15px;
+}
+
+.forest-notes__regions button:hover { background: #fff9e8; }
+
+.forest-notes__regions button[aria-selected="true"] {
+  border-color: #253727;
+  background: var(--notes-green);
+  color: #fff7e0;
+}
+
 .forest-notes__contents {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: clamp(11px, 2.4vw, 23px);
   padding-top: 18px;
 }
+
+.forest-notes__contents--siberia { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
 
 .forest-notes__category {
   min-width: 0;
@@ -108,6 +135,12 @@
 
 .forest-notes__category li + li { border-top: 1px solid var(--notes-line); }
 
+@media (min-width: 711px) {
+  .forest-notes__contents--siberia .forest-notes__category--flowers ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .forest-notes__contents--siberia .forest-notes__category--flowers li:nth-child(2) { border-top: 0; }
+  .forest-notes__contents--siberia .forest-notes__category--flowers li:nth-child(even) { padding-left: 6px; border-left: 1px solid var(--notes-line); }
+}
+
 .forest-notes__entry {
   display: grid;
   grid-template-columns: 57px minmax(0, 1fr) 15px;
@@ -123,7 +156,7 @@
 }
 
 .forest-notes__entry:hover { background: #fff9e6ce; }
-.forest-notes__entry strong, .forest-notes__entry small { display: block; }
+.forest-notes__entry strong, .forest-notes__entry small { display: block; overflow-wrap: anywhere; }
 .forest-notes__entry strong { margin-bottom: 3px; font-size: 15px; line-height: 1.2; }
 .forest-notes__entry small { color: var(--notes-muted); font-size: 12px; line-height: 1.3; }
 .forest-notes__arrow { color: #75572f; align-self: center; }
@@ -262,6 +295,11 @@
   .forest-notes__thumb, .forest-notes__thumb svg { height: 45px; }
 }
 
+@media (420px < width <= 710px) {
+  .forest-notes__contents--siberia .forest-notes__category--flowers li:nth-child(n+4) { border-top: 1px solid var(--notes-line); }
+  .forest-notes__contents--siberia .forest-notes__category--flowers li:nth-child(4) { border-left: 0; }
+}
+
 @media (max-width: 525px) {
   .forest-notes { width: calc(100vw - 22px); max-height: calc(100dvh - 22px); padding: 17px; }
   .forest-notes__header { padding-bottom: 10px; }
@@ -271,6 +309,12 @@
   .forest-notes__entry strong { font-size: 14px; }
   .forest-notes__detail { margin-bottom: 12px; }
   .forest-notes__latin { margin-bottom: 5px; }
+}
+
+@media (max-width: 420px) {
+  .forest-notes__contents--siberia .forest-notes__category--flowers ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .forest-notes__contents--siberia .forest-notes__category--flowers li:nth-child(n+3) { border-top: 1px solid var(--notes-line); }
+  .forest-notes__contents--siberia .forest-notes__category--flowers li:nth-child(odd) { border-left: 0; }
 }
 
 @media (max-height: 490px) and (min-width: 526px) {
