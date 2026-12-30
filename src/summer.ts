@@ -1,15 +1,21 @@
 (() => {
   type Point = {x:number,y:number};
   type Place = {branch:number,d:number};
-  type Area = 'woods'|'grove'|'brook'|'garden';
+  type Area = 'woods'|'grove'|'brook'|'garden'|'meadow'|'pines';
   type Species = {id:string,name:string,short:string,place:string,area:Area};
   type Leaf = Species & {spot:Place,angle:number,shape?:string,art?:string};
   type Gate = {to:Area,label:string};
   const el = <T extends HTMLElement=HTMLElement>(id:string) => document.getElementById(id) as T;
   const canvas = el<HTMLCanvasElement>('forest');
   const ctx = canvas.getContext('2d',{alpha:false})!;
-  const loadingButtons = ['album','guide','help','map'].map(id=>el<HTMLButtonElement>(id));
+  const loadingButtons = ['album','guide','help','map','notes'].map(id=>el<HTMLButtonElement>(id));
   loadingButtons.forEach(b=>b.disabled=true);
+  type Observation = {id:string,area:Area,name:string};
+  type Mark = {item:Observation,button:HTMLButtonElement,center:Point};
+  const notes=(window as any).forestNotes;
+  const specimens:Observation[]=notes.items;
+  const marks:Mark[]=[];
+  let inspecting:Observation|undefined;
   const audio = (window as any).forestAudio;
   const paper = el<HTMLDialogElement>('paper');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -39,15 +45,24 @@
     garden:trail(
       [[974,483],[910,578],[820,622],[615,690],[447,778],[359,901]],
       [[974,483],[932,428],[820,372],[732,341]],
-      [[974,483],[1113,436],[1305,394],[1383,359],[1407,280],[1503,226]])
+      [[974,483],[1113,436],[1305,394],[1383,359],[1407,280],[1503,226]]),
+    meadow:trail(
+      [[755,485],[803,540],[807,594],[764,629],[664,667],[563,686],[394,698],[299,730],[220,770],[151,842],[100,901]],
+      [[755,485],[752,461],[805,422],[892,395],[977,384],[1070,381],[1161,366],[1225,336],[1213,276],[1263,231],[1363,200],[1518,173],[1597,142],[1615,113]]),
+    pines:trail(
+      [[455,314],[376,327],[250,354],[165,394],[114,437],[98,506],[121,569],[185,623],[302,659],[406,676],[588,676],[753,706],[944,749],[1170,763],[1312,783],[1430,826],[1534,901]],
+      [[455,314],[402,276],[260,256],[164,227],[109,182],[111,146],[155,90]],
+      [[455,314],[672,330],[851,315],[948,292],[983,264],[932,242],[857,229]])
   };
   const areas=Object.keys(routes) as Area[];
   // Each exit and its reverse use the same branch indices as the local paths.
   const gates:Record<Area,(Gate|null)[]>={
-    woods:[null,{to:'grove',label:'В рощу'},{to:'brook',label:'К ручью'}],
+    woods:[{to:'pines',label:'В бор'},{to:'grove',label:'В рощу'},{to:'brook',label:'К ручью'}],
     grove:[{to:'woods',label:'На опушку'},{to:'garden',label:'В сад'}],
     brook:[{to:'woods',label:'На опушку'},{to:'garden',label:'В сад'}],
-    garden:[{to:'brook',label:'К ручью'},{to:'grove',label:'В рощу'},null]
+    garden:[{to:'brook',label:'К ручью'},{to:'grove',label:'В рощу'},{to:'meadow',label:'На луг'}],
+    meadow:[{to:'garden',label:'В сад'},{to:'pines',label:'В бор'}],
+    pines:[{to:'woods',label:'На опушку'},{to:'meadow',label:'На луг'},null]
   };
   let area:Area='woods',paths=routes.woods;
   const end=(branch:number)=>paths[branch][paths[branch].length-1];
@@ -84,7 +99,14 @@
   const placements:Record<string,[number,number,number]>={
     rowan:[1190,727,-.68],linden:[456,510,.74],maple:[1140,190,-.3],
     aspen:[768,622,.72],alder:[985,335,-.45],
-    apple:[603,692,.38],pear:[904,411,-.75],cherry:[1340,378,.34],plum:[1110,436,-.38]
+    apple:[603,692,.38],pear:[904,411,-.75],cherry:[1340,378,.34],plum:[1110,436,-.38],
+    ash:[354,707,.43],elm:[1220,313,-.75],birdcherry:[935,391,.31],
+    pine:[564,678,.68],spruce:[1311,783,-.37],larch:[901,303,.55]
+  };
+  const edges:Record<string,Point>={
+    strawberry:{x:851,y:735},bell:{x:1115,y:434},porcini:{x:728,y:518},
+    bolete:{x:876,y:681},raspberry:{x:692,y:768},clover:{x:595,y:524},
+    daisy:{x:1040,y:525},bilberry:{x:728,y:811},chanterelle:{x:283,y:556}
   };
   const leaves:Leaf[]=((window as any).herbariumSpecies as Species[]).map(entry=>{
     const old=original.find(l=>l.id===entry.id);
@@ -134,6 +156,15 @@
   function placeSigns(){
     el('place').textContent=title(area);
     el('exits').replaceChildren();signs.length=0;
+    el('marks').replaceChildren();marks.length=0;
+    for(const item of specimens.filter(o=>o.area===area)){
+      const button=document.createElement('button'),img=new Image();
+      img.alt='';img.src='assets/observations/'+item.id+'.webp';
+      button.setAttribute('aria-label','Рассмотреть. '+item.name);
+      button.className='wild';button.classList.toggle('recorded',notes.has(item.id));
+      button.append(img);button.onclick=()=>approach(item);
+      el('marks').append(button);marks.push({item,button,center:edges[item.id]});
+    }
     gates[area].forEach((gate,branch)=>{
       if(!gate)return;
       const button=document.createElement('button');
@@ -143,15 +174,21 @@
     });
   }
   function drawSigns(){
+    for(const {button,center} of marks){
+      const x=(center.x-cx)*zoom,y=(center.y-cy)*zoom;
+      button.hidden=x < -36||x>w+36||y< -36||y>h+36;
+      button.style.transform='translate('+Math.round(x)+'px,'+Math.round(y)+'px) translate(-50%,-50%)';
+    }
     signs.forEach(({button,branch})=>{
       const p=end(branch),x=(p.x-cx)*zoom,y=(p.y-cy)*zoom;
       const left=p.x<835;
       const margin=w<560?56:70;
       const top=h<500?80:116;
-      const sx=clamp(x+(left?-16:16),margin,w-margin);
+      const fromBottom=p.y>880;
+      const sx=clamp(x+(fromBottom?(left?-110:110):left?-16:16),margin,w-margin);
       let sy=clamp(y+(p.y>600?-65:44),top,h-(h<500?80:110));
-      if(h>500&&Math.abs((point(pos).x-cx)*zoom-sx)<74&&Math.abs((point(pos).y-cy)*zoom-sy)<95){
-        sy=clamp(y+60,top,h-85);
+      if(!fromBottom&&h>500&&Math.abs((point(pos).x-cx)*zoom-sx)<74&&Math.abs((point(pos).y-cy)*zoom-sy)<95){
+        sy=clamp(y+60,top,h-110);
       }
       button.classList.toggle('left',left);
       button.style.transform='translate('+Math.round(sx)+'px,'+Math.round(sy)+'px) translate(-50%,-50%)';
@@ -164,7 +201,7 @@
     const branch=via?gates[area].findIndex(g=>g?.to===via):-1;
     pos=branch>=0?{branch,d:Math.max(0,end(branch).d-135)}:
       area==='woods'?nearest({x:679,y:798}):{branch:0,d:end(0).d*.76};
-    destination=returnTo=null;leaving=chosen=undefined;
+    destination=returnTo=null;leaving=chosen=inspecting=undefined;
     pose=branch>0?8:1;faceLeft=false;away=pose===1;
     entered=visited.has(area)?-10:elapsed;visited.add(area);
     camera(true);placeSigns();remember();
@@ -174,8 +211,33 @@
   function refresh(){
     el('count').textContent=found.size+' / '+leaves.length;
     el('guide').hidden=found.size===leaves.length;
-    el('restart').hidden=!found.size;el('confirm').hidden=true;
+    const seen=specimens.filter(o=>notes.has(o.id)).length;
+    el('seen').textContent=seen+' / '+specimens.length;
+    for(const {button,item} of marks)button.classList.toggle('recorded',notes.has(item.id));
+    el('restart').hidden=!found.size&&!seen;el('confirm').hidden=true;
   }
+  function approach(item:Observation){
+    if(!ready||book||action||paper.open)return;
+    if(item.area!==area)enter(item.area);
+    go(nearest(edges[item.id]));
+    inspecting=item;
+  }
+  function observe(item?:Observation){
+    if(!ready||book||action||paper.open)return;
+    book=true;
+    const known=item&&notes.has(item.id);
+    notes.open({id:item?.id,onCue:audio.cue,onClose:()=>{
+      book=false;refresh();
+      if(item&&!known&&notes.has(item.id)){
+        tip(specimens.every(o=>notes.has(o.id))?'Все девять зарисовок в альбоме!':
+          item.name+'  ·  '+el('seen').textContent,5);
+      }
+    },onSeek:(id:string)=>{
+      const next=specimens.find(o=>o.id===id);
+      if(next)approach(next);
+    }});
+  }
+  el('notes').onclick=()=>observe();
   function journal(l:Leaf,replay=false){
     book=true;paper.close();
     (window as any).openJournal({species:l.id,replay,collected:[...found],onCue:audio.cue,onClose:()=>{
@@ -185,7 +247,7 @@
       destination=returnTo||{branch:l.spot.branch,d:Math.min(end(l.spot.branch).d,l.spot.d+45)};
       returnTo=null;
       tip(!persisted?'Браузер не сохранил находку. Она доступна до перезагрузки.':
-        found.size===leaves.length?'Все 12 листьев собраны! Откройте гербарий, чтобы полистать книгу.':
+        found.size===leaves.length?'Собраны все 18 образцов! Откройте гербарий, чтобы полистать книгу.':
         !remaining(area).length?'Здесь собраны все листья. Выберите следующую тропу на карте.':
         l.short+' в гербарии  ·  '+found.size+' из '+leaves.length,6);
     }});
@@ -209,7 +271,7 @@
     }
     const complete=found.size===leaves.length;
     el('collection').querySelector('h2')!.textContent=complete?'Гербарий собран!':'Мой гербарий';
-    el('note').textContent=complete?'Двенадцать летних находок. Откройте любую страницу и полистайте книгу.':
+    el('note').textContent=complete?'Все летние деревья в книге. Откройте любую страницу и полистайте книгу.':
       'Выберите лист, чтобы открыть страницу, или силуэт, чтобы отправиться на поиски.';
   }
   function atlas(){
@@ -237,14 +299,14 @@
   el('restart').onclick=()=>{el('confirm').hidden=false;el('restart').hidden=true};
   el('cancel').onclick=refresh;
   el('reset').onclick=()=>{
-    found.clear();persisted=save(storage,'');refresh();paper.close();
+    found.clear();notes.reset();persisted=save(storage,'');refresh();paper.close();
     visited.clear();enter('woods',undefined,true);
   };
   function go(place:Place,l?:Leaf,exit?:Area){
     if(!ready||book||action||paper.open)return;
     if(l&&chosen===l)return;
-    returnTo=l&&!chosen&&!leaving&&destination&&distance(destination,place)>60?destination:null;
-    leaving=exit;chosen=l;destination=place;markAt=elapsed;
+    returnTo=l&&!chosen&&!inspecting&&!leaving&&destination&&distance(destination,place)>60?destination:null;
+    inspecting=undefined;leaving=exit;chosen=l;destination=place;markAt=elapsed;
     tipUntil=0;
   }
   function seek(l:Leaf){
@@ -263,6 +325,7 @@
     if(event.repeat||event.ctrlKey||event.metaKey||event.altKey)return;
     if(event.code==='KeyE')guide();
     if(event.code==='KeyM')menu('atlas');
+    if(event.code==='KeyN')observe();
   });
   function falling(l:Leaf){
     const time=elapsed-entered;
@@ -313,6 +376,10 @@
       destination=null;pose=away?1:8;
       if(leaving){enter(leaving,area);return}
       remember();
+      if(inspecting){
+        const item=inspecting;inspecting=undefined;
+        faceLeft=edges[item.id].x<before.x;pose=8;observe(item);return;
+      }
       if(chosen){faceLeft=point(chosen.spot).x<before.x;action=.001;audio.cue('leaf')}
       return;
     }
@@ -429,10 +496,11 @@
     const pic=new Image();pic.src='assets/'+url;await pic.decode();pics[name]=pic;
   }
   Promise.all([...areas.map(a=>load(a,'summer/'+a+'.webp')),load('walk','summer/denim.webp'),
-    ...leaves.map(l=>load(l.id,l.art?'journal/denim-'+l.art+'.jpg':'species/'+l.id+'-leaf.webp'))]).then(()=>{
+    ...leaves.map(l=>load(l.id,l.art?'journal/field-'+l.art+'.jpg':'species/'+l.id+'-leaf.webp'))]).then(()=>{
     leaves.forEach(cut);ready=true;refresh();placeSigns();visited.add(area);
     loadingButtons.forEach(b=>b.disabled=false);
-    tip(found.size===leaves.length?'Все летние находки ждут вас в гербарии':
+    tip(found.size===12&&chapter('meadow').concat(chapter('pines')).every(l=>!found.has(l.id))?'На карте появились луг и бор. Ищите ягоды, грибы и цветы у тропы!':
+      found.size===leaves.length?'Все деревья в гербарии. Загляните в наблюдения!':
       !remaining(area).length?'Откройте карту, чтобы продолжить прогулку':
       'Нажмите на тропинку или на мерцающий листочек',10);
     requestAnimationFrame(render);

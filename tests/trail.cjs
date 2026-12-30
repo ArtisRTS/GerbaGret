@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { URL, pathToFileURL } = require('node:url');
 const vm = require('node:vm');
 
 const dist = path.resolve(process.argv[2] || 'dist');
@@ -11,17 +12,28 @@ const areas = new Map([
   ['grove', ['Тенистая роща', 'В рощу']],
   ['brook', ['У ручья', 'К ручью']],
   ['garden', ['Старый сад', 'В сад']],
+  ['meadow', ['Цветущий луг', 'На луг']],
+  ['pines', ['Хвойный бор', 'В бор']],
 ]);
 const approach = new Map([
   ['woods:grove', [317, 199]], ['grove:woods', [1203, 733]],
   ['woods:brook', [1240, 519]], ['brook:woods', [321, 780]],
   ['grove:garden', [1150, 192]], ['garden:grove', [820, 372]],
   ['brook:garden', [1348, 192]], ['garden:brook', [447, 778]],
+  ['woods:pines', [695, 849]], ['pines:woods', [1300, 780]],
+  ['garden:meadow', [1383, 359]], ['meadow:garden', [225, 762]],
+  ['pines:meadow', [220, 245]], ['meadow:pines', [1370, 202]],
 ]);
-const expectedIds = [
+const crossings = [
+  ['woods', 'grove'], ['woods', 'brook'], ['grove', 'garden'], ['brook', 'garden'],
+  ['woods', 'pines'], ['garden', 'meadow'], ['pines', 'meadow'],
+];
+const previousIds = [
   'oak', 'birch', 'willow', 'rowan', 'linden', 'maple',
   'aspen', 'alder', 'apple', 'pear', 'cherry', 'plum',
 ];
+const expectedIds = [...previousIds, 'ash', 'elm', 'birdcherry', 'pine', 'spruce', 'larch'];
+const observationsTotal = 9;
 
 const read = file => fs.readFileSync(path.join(dist, file), 'utf8');
 const escapePattern = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -182,15 +194,17 @@ async function start(entries = new Map()) {
   let now = 0;
   let frame = 0;
   let activeBook;
+  let activeNote;
+  let noteResets = 0;
   win.forestAudio = { setEnabled: noOp, start: noOp, cue: cue => cues.push(cue), step: noOp };
   win.openJournal = options => {
-    assert(!activeBook, 'Another journal is still open');
+    assert(!activeBook && !activeNote, 'Another journal or observation is still open');
     assert.equal(typeof options.onClose, 'function');
     journal.push(options);
     activeBook = options;
   };
   const env = vm.createContext({
-    window: win, document, Image, HTMLCanvasElement: Canvas, Path2D: Shape, innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1,
+    window: win, document, URL, Image, HTMLCanvasElement: Canvas, Path2D: Shape, innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1,
     matchMedia: () => ({ matches: true, addEventListener: noOp }),
     localStorage: {
       getItem: key => entries.get(key) ?? null,
@@ -203,7 +217,34 @@ async function start(entries = new Map()) {
     Date: class SmokeDate extends Date { static now() { return 1000000 + now; } },
     console: { ...console, error: (...args) => errors.push(args) },
   });
-  for (const file of ['species.js', 'summer.js']) vm.runInContext(read(file), env, { filename: file });
+  function loadScript(file) {
+    document.currentScript = { src: pathToFileURL(path.join(dist, file)).href };
+    try {
+      vm.runInContext(read(file), env, { filename: file });
+    } finally {
+      document.currentScript = null;
+    }
+  }
+  loadScript('species.js');
+  loadScript('observations.js');
+  const notes = win.forestNotes;
+  assert(Array.isArray(notes?.items), 'observations.js did not load its catalog');
+  assert.equal(typeof notes.has, 'function');
+  assert.equal(typeof notes.reset, 'function');
+  assert.equal(typeof notes.open, 'function');
+  win.forestNotes = {
+    ...notes,
+    reset() {
+      noteResets++;
+      return notes.reset();
+    },
+    open(options) {
+      assert(!activeBook && !activeNote, 'Another journal or observation is still open');
+      for (const callback of ['onClose', 'onSeek', 'onCue']) assert.equal(typeof options[callback], 'function', callback);
+      activeNote = options;
+    },
+  };
+  loadScript('summer.js');
   await new Promise(resolve => setImmediate(resolve));
   if (errors.length) throw new Error('Game initialization failed: ' + errors.flat().join(' '));
   assert(pending.size, 'Game did not schedule rendering');
@@ -214,12 +255,21 @@ async function start(entries = new Map()) {
       return elements.get(id);
     },
     species: Array.from(win.herbariumSpecies),
+    observations: Array.from(notes.items),
     entries, cues, journal,
     get book() { return activeBook; },
+    get note() { return activeNote; },
+    get noteResets() { return noteResets; },
     closeBook() {
       assert(activeBook, 'There is no journal to close');
       const { onClose } = activeBook;
       activeBook = undefined;
+      onClose();
+    },
+    closeNote() {
+      assert(activeNote, 'There is no observation to close');
+      const { onClose } = activeNote;
+      activeNote = undefined;
       onClose();
     },
     found: () => (entries.get(collectionKey) || '').split(',').filter(Boolean),
@@ -242,7 +292,10 @@ async function start(entries = new Map()) {
       assert(test(), message);
     },
     count(value) {
-      assert.match(this.el('count').textContent, new RegExp('^\\s*' + value + '\\s*/\\s*12\\s*$'));
+      assert.match(this.el('count').textContent, new RegExp('^\\s*' + value + '\\s*/\\s*' + expectedIds.length + '\\s*$'));
+    },
+    seen(value) {
+      assert.match(this.el('seen').textContent, new RegExp('^\\s*' + value + '\\s*/\\s*' + observationsTotal + '\\s*$'));
     },
     open(id) {
       assert(!this.el('paper').open, 'Another game dialog is still open');
@@ -254,20 +307,23 @@ async function start(entries = new Map()) {
       assert(!this.el('paper').open, 'Close button failed to dismiss the game dialog');
     },
   };
-  for (const id of ['album', 'guide', 'map']) assert(!session.el(id).disabled, 'Still loading: #' + id);
+  for (const id of ['album', 'guide', 'map', 'notes']) assert(!session.el(id).disabled, 'Still loading: #' + id);
   return session;
 }
 
 function verifyCatalog(session) {
   assert.deepEqual(session.species.map(species => species.id), expectedIds);
   assert.deepEqual(Array.from(new Set(session.species.map(species => species.area))), [...areas.keys()]);
+  assert.equal(session.observations.length, observationsTotal);
+  assert.equal(new Set(session.observations.map(item => item.id)).size, observationsTotal);
+  assert.deepEqual(new Set(session.observations.map(item => item.area)), new Set(areas.keys()));
 }
 
 function verifyAlbum(session, expectedFound) {
   assert(session.el('paper').open, 'The album dialog should be open');
   const pages = session.el('pages');
-  assert.equal(pages.querySelectorAll('button').length, 12);
-  assert.equal(pages.children.length, 4, 'Album should have four area groups');
+  assert.equal(pages.querySelectorAll('button').length, expectedIds.length);
+  assert.equal(pages.children.length, areas.size, 'Album should have six area groups');
   for (const [area, [name]] of areas) {
     const group = pages.children.find(node => node.querySelector('h3')?.textContent === name);
     assert(group, 'Missing album section for ' + name);
@@ -286,7 +342,7 @@ function mapTo(session, area) {
   session.open('map');
   const [name] = areas.get(area);
   const pins = session.el('pins').querySelectorAll('button');
-  assert.equal(pins.length, 4);
+  assert.equal(pins.length, areas.size);
   for (const [areaName] of areas.values()) buttonFor(session, 'pins', areaName);
   buttonFor(session, 'pins', name).click();
   assert(!session.el('paper').open, 'Selecting a map area should close the dialog');
@@ -301,13 +357,65 @@ function exitTo(session, from, to) {
   const [, name] = areas.get(to);
   const exit = buttonFor(session, 'exits', name);
   if (exit.hidden) {
-    session.el('forest').walkTo(...approach.get(from + ':' + to));
+    const waypoint = approach.get(from + ':' + to);
+    assert(waypoint, 'Missing approach waypoint for ' + from + ' → ' + to);
+    session.el('forest').walkTo(...waypoint);
     session.until(() => !exit.hidden, 'Walking toward ' + name + ' did not reveal its sign');
   }
   exit.click();
   session.until(() => session.position()?.area === to, 'Exit did not reach ' + to);
   session.tick(300);
   assert.equal(session.position()?.area, to);
+}
+
+function verifyMarks(session) {
+  const area = session.position()?.area;
+  const items = session.observations.filter(item => item.area === area);
+  assert(items.length >= 1 && items.length <= 2, 'Expected one or two observations in ' + area);
+  const marks = session.el('marks').querySelectorAll('button');
+  assert.deepEqual(marks.map(button => button.getAttribute('aria-label')).sort(),
+    items.map(item => 'Рассмотреть. ' + item.name).sort());
+  return items;
+}
+
+function verifyObservations(session) {
+  session.seen(0);
+  let local;
+  for (const area of areas.keys()) {
+    mapTo(session, area);
+    const items = verifyMarks(session);
+    for (const item of items) {
+      const marker = buttonFor(session, 'marks', 'Рассмотреть. ' + item.name);
+      if (!local && !marker.hidden) local = item;
+    }
+  }
+  assert(local, 'No observation marker was visible on arrival in any area');
+  mapTo(session, local.area);
+  const startPosition = session.position();
+  buttonFor(session, 'marks', 'Рассмотреть. ' + local.name).click();
+  session.until(() => session.note, 'Walking to ' + local.name + ' did not open its observation');
+  assert.equal(session.note.id, local.id);
+  session.pagehide();
+  assert.equal(session.position()?.area, local.area);
+  assert.notDeepEqual(session.position(), startPosition, 'Opening the observation did not approach its marker');
+  session.closeNote();
+  session.tick(120);
+  assert(!session.note, 'The closed observation reopened without an action');
+
+  const remote = session.observations.find(item => item.area !== local.area);
+  assert(remote, 'No observation is available in a different area');
+  session.el('notes').click();
+  assert(session.note, 'The observations button did not open the contents');
+  assert.equal(session.note.id, undefined, 'The contents opened an individual observation');
+  const { onSeek } = session.note;
+  session.closeNote();
+  onSeek(remote.id);
+  session.until(() => session.note, 'Seeking ' + remote.name + ' did not open its observation');
+  assert.equal(session.note.id, remote.id);
+  assert.equal(session.position()?.area, remote.area, 'Seeking an observation did not reach its area');
+  session.closeNote();
+  session.tick(120);
+  assert(!session.note, 'The closed observation reopened after seeking');
 }
 
 function collect(session, action, count) {
@@ -343,6 +451,17 @@ async function main() {
   assert(oldIds.every(id => migrated.found().includes(id)), 'Legacy discoveries were lost when storing a new discovery');
   console.log('PASS legacy collection migration and guidance to another area');
 
+  const previous = await start(new Map([[collectionKey, previousIds.join(',')]]));
+  previous.count(previousIds.length);
+  assert.equal(previous.el('guide').hidden, false, 'A complete old album should still have leaves to find');
+  previous.open('album');
+  verifyAlbum(previous, previousIds);
+  previous.close();
+  const expansionLeaf = collect(previous, () => previous.el('guide').click(), previousIds.length + 1);
+  assert(!previousIds.includes(expansionLeaf), 'The guide should find one of the six new leaves');
+  assert.deepEqual(previous.found().sort(), [...previousIds, expansionLeaf].sort());
+  console.log('PASS all 12 legacy discoveries retained when picking a new leaf');
+
   const fresh = await start();
   fresh.count(0);
   fresh.open('album');
@@ -357,7 +476,7 @@ async function main() {
   }, 2);
   assert.equal(second, 'pear', 'A missing album page should route to its own leaf in a different area');
   const picked = new Set([first, second]);
-  for (let count = 3; count <= 12; count++) {
+  for (let count = 3; count <= expectedIds.length; count++) {
     const currentArea = fresh.position().area;
     const hasLocalLeaf = fresh.species.some(species => species.area === currentArea && !picked.has(species.id));
     const id = collect(fresh, () => fresh.el('guide').click(), count);
@@ -366,15 +485,15 @@ async function main() {
     picked.add(id);
   }
   assert.deepEqual([...picked].sort(), [...expectedIds].sort());
-  assert.equal(fresh.cues.filter(cue => cue === 'leaf').length, 12);
+  assert.equal(fresh.cues.filter(cue => cue === 'leaf').length, expectedIds.length);
   assert.equal(fresh.el('guide').hidden, true);
-  console.log('PASS all 12 collections, local and cross-area guide, album search and return from every new journal');
+  console.log('PASS all 18 collections, local and cross-area guide, album search and return from every new journal');
 
   const savedPosition = fresh.position();
   assert(Number.isInteger(savedPosition.branch) && Number.isFinite(savedPosition.d) && savedPosition.d >= 0, 'Invalid saved path position');
   const loaded = await start(new Map(fresh.entries));
   loaded.tick(120);
-  loaded.count(12);
+  loaded.count(expectedIds.length);
   assert.equal(loaded.el('guide').hidden, true);
   assert.equal(loaded.el('place').textContent, areas.get(savedPosition.area)[0]);
   loaded.entries.delete(walkKey);
@@ -389,29 +508,36 @@ async function main() {
     assert(!loaded.el('paper').open, 'The game dialog should close for the replay');
     loaded.closeBook();
     assert(loaded.el('paper').open, 'Replay should return to the album');
-    loaded.count(12);
+    loaded.count(expectedIds.length);
   }
   assert.deepEqual(loaded.position(), savedPosition, 'Journal replay changed the saved trail position');
   loaded.close();
-  console.log('PASS collection and position retained on reload and all 12 pages can reopen and return to the album');
+  console.log('PASS collection and position retained on reload and all 18 pages can reopen and return to the album');
 
-  for (const area of ['grove', 'brook', 'garden', 'woods']) mapTo(loaded, area);
-  for (const [from, to] of [['woods', 'grove'], ['woods', 'brook'], ['grove', 'garden'], ['brook', 'garden']]) {
+  for (const area of [...areas.keys()].filter(area => area !== savedPosition.area)) mapTo(loaded, area);
+  mapTo(loaded, savedPosition.area);
+  for (const [from, to] of crossings) {
     mapTo(loaded, from);
     exitTo(loaded, from, to);
     exitTo(loaded, to, from);
   }
-  console.log('PASS four map destinations and reversible trail crossings');
+  console.log('PASS six map destinations and seven reversible trail crossings');
+
+  verifyObservations(loaded);
+  console.log('PASS all nine observation markers, approach to a marker and cross-area seeking from the contents');
 
   loaded.open('album');
   loaded.el('restart').click();
   assert(!loaded.el('confirm').hidden, 'Reset requires a visible confirmation');
   loaded.el('cancel').click();
   assert(loaded.el('confirm').hidden, 'Cancel should hide reset confirmation');
-  loaded.count(12);
+  assert.equal(loaded.noteResets, 0, 'Cancelling should preserve observations');
+  loaded.count(expectedIds.length);
   loaded.el('restart').click();
   loaded.el('reset').click();
   loaded.count(0);
+  loaded.seen(0);
+  assert.equal(loaded.noteResets, 1, 'Confirming reset should clear observations');
   assert(!loaded.el('paper').open, 'Reset should return to the trail');
   assert.equal(loaded.el('guide').hidden, false);
   assert.deepEqual(loaded.found(), []);
@@ -419,6 +545,7 @@ async function main() {
   assert.equal(loaded.position()?.area, 'woods');
   const reset = await start(new Map(loaded.entries));
   reset.count(0);
+  reset.seen(0);
   assert.equal(reset.el('guide').hidden, false);
   reset.open('album');
   verifyAlbum(reset, []);

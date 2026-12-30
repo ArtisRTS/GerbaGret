@@ -17,7 +17,7 @@ button:focus-visible,a:focus-visible{outline:2px solid #e3ac53;outline-offset:4p
 .round{width:48px;padding:0}
 .hud svg{fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round;width:22px;height:22px}
 #album svg,#guide svg{color:#f8dc96;width:26px}
-#count{font:italic 16px Georgia,serif;color:#f9dfaa;white-space:nowrap}
+#count,#seen{font:italic 16px Georgia,serif;color:#f9dfaa;white-space:nowrap}
 #help{font-size:23px}
 #sound[aria-pressed=true] .mute,#sound[aria-pressed=false] .wave{display:none}
 footer.hud{bottom:max(24px,env(safe-area-inset-bottom))}
@@ -37,7 +37,7 @@ footer.hud{bottom:max(24px,env(safe-area-inset-bottom))}
 #paper #close{position:absolute;right:13px;top:7px;text-decoration:none;font-size:28px}
 #instructions p{text-align:left}
 @media(max-width:860px),(max-height:500px){#guide span,#album span,#map span{display:none}#guide,#map{width:46px;padding:0}#tip{max-width:calc(100% - 110px);font-size:15px;padding:8px 12px}#tip:before,#tip:after{display:none}.hud nav{gap:6px}}
-@media(max-width:560px),(max-height:500px){header.hud{top:max(14px,env(safe-area-inset-top))}h1{font-size:clamp(17px,5.5vw,25px)}.hud small{font-size:9px;letter-spacing:.15em;gap:4px;margin-top:5px}.round,#guide,#map{width:40px}.glass{min-height:40px}#album{padding:0 10px;gap:5px}#album svg{width:21px}#count{font-size:14px}footer.hud{bottom:max(14px,env(safe-area-inset-bottom))}#tip{max-width:calc(100% - 90px);margin:auto;font-size:14px}#paper{padding:24px 15px}}
+@media(max-width:560px),(max-height:500px){header.hud{top:max(14px,env(safe-area-inset-top))}h1{font-size:clamp(17px,5.5vw,25px)}.hud small{font-size:9px;letter-spacing:.15em;gap:4px;margin-top:5px}.round,#guide,#map{width:40px}.glass{min-height:40px}#album{padding:0 10px;gap:5px}#album svg{width:21px}#count,#seen{font-size:14px}footer.hud{bottom:max(14px,env(safe-area-inset-bottom))}#tip{max-width:calc(100% - 90px);margin:auto;font-size:14px}#paper{padding:24px 15px}}
 @media(max-width:370px){.hud nav{gap:3px}h1{font-size:17px}.hud small{font-size:8px;white-space:nowrap}.round{width:34px}.glass{min-height:36px}#album{padding:0 6px}}
 @font-face{font-family:Caveat;src:url('assets/fonts/Caveat.ttf') format('truetype');font-weight:400 700;font-display:swap}
 .sign{position:fixed;top:0;left:0;cursor:pointer;background:#faedcdee;color:#45381f;border:1px solid #826837;border-radius:4px;padding:7px 12px;font:600 21px/1.1 Caveat,serif;box-shadow:0 2px 8px #21170866,inset 0 0 0 2px #fffbdf;white-space:nowrap}
@@ -51,19 +51,21 @@ footer.hud{bottom:max(24px,env(safe-area-inset-bottom))}
 #paper.atlas p,#paper.collection p{margin:12px 0 0;font-style:italic}
 #paper.collection a{padding-top:12px;margin-top:6px}
 #paper #close{z-index:1}
-#pins{position:relative;background:#f6e5bf url(assets/summer/map.webp) center/100% 100%;aspect-ratio:1.5;border-radius:5px;box-shadow:inset 0 0 12px #77542e55}
+#pins{position:relative;background:#f6e5bf url(assets/summer/map-six.webp) center/100% 100%;aspect-ratio:1.5;border-radius:5px;box-shadow:inset 0 0 12px #77542e55}
 #pins button{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:8px;white-space:nowrap;background:#fff4d7;border-radius:5px;border:1px solid #78582a;text-decoration:none;color:#42341a;box-shadow:0 2px 5px #361d0e66;font:600 clamp(17px,2.9vw,24px)/1 Caveat,Georgia,serif;padding:9px 14px}
 #pins button:hover{background:#ffe3a0}
 #pins button[aria-current]{color:#fff6d4;background:#314831;border-color:#ede6b0}
 #pins button[aria-current]:before{content:"◆";color:#f6c275;font:12px Georgia}
 #pins b{font:italic 15px Georgia,serif}
-#pins .woods{left:50%;top:86%}#pins .garden{left:50%;top:21%}#pins .brook{left:78%;top:52%}#pins .grove{left:22%;top:52%}
+#pins .woods{left:22%;top:49%}#pins .garden{left:78%;top:49%}
+#pins .brook{left:74%;top:84%}#pins .grove{left:26%;top:84%}
+#pins .pines{left:26%;top:20%}#pins .meadow{left:74%;top:20%}
 #pages{display:grid;grid-template-columns:1fr 1fr;gap:12px 22px}
 #pages section{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;border-top:1px solid #947b4366;padding-top:6px}
 #pages h3{width:100%;margin:0 0 3px;font:600 25px/1.1 Caveat,Georgia,serif}
-#pages button{display:flex;flex-direction:column;align-items:center;flex:1;max-width:110px;min-width:0;padding:4px 0;gap:3px;text-decoration:none;border-radius:6px}
+#pages button{display:flex;flex-direction:column;align-items:center;flex:1;max-width:112px;min-width:0;padding:4px 0;gap:3px;text-decoration:none;border-radius:6px}
 #pages button:hover{background:#fff9e5a6}
-#pages img{width:100%;height:clamp(55px,12vh,100px);object-fit:contain;filter:drop-shadow(1px 3px 2px #8a602c33)}
+#pages img{width:100%;height:clamp(54px,9vh,85px);object-fit:contain;filter:drop-shadow(1px 3px 2px #8a602c33)}
 #pages button.missing{font-size:14px;color:#765e3b;font-style:italic}
 #pages .missing img{opacity:.34;filter:sepia(1) brightness(.67)}
 @media(max-width:665px){
@@ -71,7 +73,7 @@ footer.hud{bottom:max(24px,env(safe-area-inset-bottom))}
   #pages img{height:61px}
   #pins{aspect-ratio:1/1;background-size:cover}
   #pins button{gap:3px;flex-direction:column;padding:7px 6px;font-size:19px}
-  #pins .grove{left:23%}#pins .brook{left:79%}
+  #pins .woods{left:24%}#pins .garden{left:76%}
   #pins button[aria-current]:before{display:none}
   #pins b{font-size:13px}
   .sign{font-size:18px;padding:8px}
@@ -82,3 +84,18 @@ footer.hud{bottom:max(24px,env(safe-area-inset-bottom))}
 @media(max-width:560px){#place{letter-spacing:.09em}}
 @media(max-width:365px){#place:before,#place:after{display:none}}
 @media(prefers-reduced-motion:reduce){.hud button,#tip{transition:none}}
+#notes svg{color:#f7df99}
+#marks .wild{position:fixed;left:0;top:0;border:none;padding:0;cursor:pointer;background:transparent;width:clamp(47px,4.7vw,85px);height:clamp(47px,4.7vw,85px);border-radius:50%;touch-action:manipulation}
+.wild:before{content:"";position:absolute;inset:-19%;background:radial-gradient(ellipse,#fff1a985 4%,#fff5c253 35%,transparent 68%);pointer-events:none}
+.wild img{position:relative;height:100%;width:100%;object-fit:contain;filter:drop-shadow(1px 3px 2px #29250696);transition:transform .22s}
+.wild:not(.recorded):after{content:"✧";font-size:23px;position:absolute;right:-5px;top:-13px;color:#fffbe5;text-shadow:0 0 3px #996716,0 0 7px #fff5a0;animation:glint 2.7s ease-in-out infinite}
+.wild.recorded:before{display:none}
+.wild:hover img,.wild:focus-visible img{transform:scale(1.14)}
+@keyframes glint{50%{opacity:.48;transform:scale(.65)}}
+@media(max-width:1000px){#notes span,#album span{display:none}.hud nav{gap:6px}}
+@media(max-width:665px){#notes{width:42px;padding:0}#notes b{display:none}#pages button{font-size:14px}#pages button.missing{font-size:14px}#pins button{font-size:clamp(15px,4.5vw,19px)}}
+@media(max-width:460px){#place{font-size:8px;letter-spacing:.04em}#place:before,#place:after{display:none}.hud nav{gap:4px}#album{padding:0 7px}#album svg{width:17px}#notes,.round{width:36px}.hud h1{font-size:clamp(16px,4.6vw,20px)}}
+@media(max-width:365px){#album{padding:0 4px}#album svg{display:none}#notes,.round{width:33px}#count{font-size:13px}}
+@media(max-height:480px){#marks .wild{width:38px;height:38px}#pins button{font-size:15px;padding:4px}}
+@media(prefers-reduced-motion:reduce){.wild:not(.recorded):after{animation:none}.wild img{transition:none}}
+@media(min-width:666px) and (max-height:760px){#paper.collection{padding-top:12px;padding-bottom:13px}#paper.collection a{padding:9px 0 2px}#paper.collection p{margin-top:6px}#pages{row-gap:8px}}
