@@ -389,6 +389,8 @@
     const regionNames = Object.keys(regions);
     let currentRegion = regionNames.includes(region) ? region : 'summer';
     let animation = 0;
+    let previous;
+    const resetClock = () => { previous = undefined; };
     let drawing = false;
     let reduceDrawing = noop;
     let closed = false;
@@ -406,6 +408,7 @@
       closed = true;
       cancelAnimationFrame(animation);
       motion.removeEventListener('change', changedMotion);
+      document.removeEventListener('visibilitychange', resetClock);
       dialog.remove();
       active = null;
       if (focused instanceof HTMLElement && focused.isConnected) focused.focus({ preventScroll: true });
@@ -580,27 +583,45 @@
         }
 
         let total = 0;
+        let lastTip;
         const strokes = [...sketch.querySelectorAll('.forest-notes__strokes path')].map(path => {
           const length = path.getTotalLength();
+          const first = path.getPointAtLength(0);
+          const from = lastTip || first;
+          lastTip = path.getPointAtLength(length);
+          // Reserve a short pen lift inside the existing 5.6 second timeline.
+          const lift = Math.min(22, Math.hypot(first.x - from.x, first.y - from.y) * .32);
           const start = total;
-          total += length;
+          total += length + lift;
           path.setAttribute('stroke-dasharray', length);
           path.setAttribute('stroke-dashoffset', length);
-          return { path, length, start };
+          return { path, length, start, lift, first, from, end: total };
         });
         const wax = sketch.querySelector('.forest-notes__wax');
         const duration = 5600;
         let progress = 0;
-        let previous = performance.now();
+        let current = 0;
+        resetClock();
         let started = false;
 
         function paint() {
           let tip = null;
           const distance = total * progress;
-          for (const { path, start, length } of strokes) {
-            const drawn = Math.max(0, Math.min(length, distance - start));
-            path.setAttribute('stroke-dashoffset', length - drawn);
-            if (drawn > 0 && drawn < length) tip = path.getPointAtLength(drawn);
+          while (current < strokes.length && distance >= strokes[current].end) {
+            strokes[current++].path.setAttribute('stroke-dashoffset', 0);
+          }
+          if (current < strokes.length) {
+            const { path, start, length, lift, first, from } = strokes[current];
+            const drawn = distance - start - lift;
+            if (drawn < 0 && lift > 0) {
+              const t = (distance - start) / lift;
+              const mix = t * t * (3 - 2 * t);
+              tip = { x: from.x + mix * (first.x - from.x),
+                y: from.y + mix * (first.y - from.y) - Math.sin(Math.PI * t) * Math.min(lift, 4) };
+            } else {
+              path.setAttribute('stroke-dashoffset', length - drawn);
+              tip = path.getPointAtLength(drawn);
+            }
           }
           if (tip) wax.setAttribute('transform', `translate(${tip.x} ${tip.y})`);
           wax.setAttribute('visibility', tip ? 'visible' : 'hidden');
@@ -614,7 +635,12 @@
 
         function tick(now) {
           if (!drawing || closed) return;
-          progress = Math.min(1, progress + (now - previous) / duration);
+          if (document.hidden) {
+            resetClock();
+            animation = requestAnimationFrame(tick);
+            return;
+          }
+          progress = Math.min(1, progress + Math.min(100, now - (previous ?? now)) / duration);
           previous = now;
           paint();
           if (drawing) animation = requestAnimationFrame(tick);
@@ -644,6 +670,7 @@
     });
     dialog.addEventListener('close', () => finishClose());
     motion.addEventListener('change', changedMotion);
+    document.addEventListener('visibilitychange', resetClock);
     document.body.append(dialog);
     dialog.showModal();
     active = dialog;

@@ -27,8 +27,16 @@ catch {
 } updateCount(); }
 function updateCount() { $('count').textContent = collected.length + ' / 5'; $('album').setAttribute('aria-label', 'Гербарий: ' + collected.length + ' из 5 листьев'); }
 function showCard(index, isNew = false) { const s = species[index]; $('specimen-number').textContent = '№ 0' + (index + 1); $('leaf-photo').style.cssText = leafStyle(index); $('leaf-photo').setAttribute('role', 'img'); $('leaf-photo').setAttribute('aria-label', 'Лист дерева ' + s.name); $('leaf-name').textContent = s.name; $('leaf-latin').textContent = s.latin; $('leaf-description').textContent = s.description; $('leaf-fact').textContent = s.fact; $('card-label').textContent = isNew ? 'НОВАЯ НАХОДКА' : 'СТРАНИЦА ГЕРБАРИЯ'; $('continue').innerHTML = isNew ? 'Положить в гербарий <span>↗</span>' : 'Вернуться к прогулке <span>↗</span>'; $('card-progress').textContent = collected.length + ' из 5 лесных находок'; scene?.stopWalking(); $('card').showModal(); }
-function pickUp() { if (nearest < 0 || modal() || !started)
-    return; const index = nearest; collected.push(index); save(); scene.leafObjects[index].setVisible(false); nearest = -1; $('prompt').hidden = true; showCard(index, true); sound.chime(); }
+function pickUp() { collectLeaf(nearest); }
+function collectLeaf(index) {
+    if (index < 0 || !started || modal() || collected.includes(index) || dist(scene.girl, species[index]) > pickupRadius)
+        return;
+    collected.push(index);
+    save();
+    scene.leafObjects[index].setVisible(false);
+    showCard(index, true);
+    sound.chime();
+}
 function album() { scene?.stopWalking(); $('album-grid').replaceChildren(); species.forEach((s, i) => { const found = collected.includes(i), b = document.createElement('button'); b.className = 'album-item' + (found ? '' : ' locked'); b.disabled = !found; b.setAttribute('aria-label', found ? 'Открыть лист: ' + s.name : 'Ещё не найденный лист'); b.innerHTML = '<div class="leaf-photo" style="' + leafStyle(i) + '"></div><strong>' + (found ? s.name : 'Не найден') + '</strong><small>' + (found ? s.latin : 'Лес ещё хранит эту находку') + '</small>'; b.onclick = () => { $('collection').close(); showCard(i); }; $('album-grid').append(b); }); $('album-subtitle').textContent = collected.length === 5 ? 'Все пять листочков дома. А лес по-прежнему ждёт вас.' : 'Найдено ' + collected.length + ' из 5 листочков. Остальные ждут на тропинках.'; $('reset-confirm').hidden = true; $('collection').showModal(); }
 document.querySelectorAll('dialog .close').forEach((b) => b.onclick = () => b.closest('dialog').close());
 document.querySelectorAll('dialog').forEach((d) => { d.addEventListener('click', (e) => { if (e.target === d) {
@@ -44,7 +52,7 @@ $('continue').onclick = () => $('card').close();
 $('album').onclick = album;
 $('help').onclick = () => { scene?.stopWalking(); $('help-dialog').showModal(); };
 $('pickup').onclick = pickUp;
-$('guide-toggle').onclick = () => { guide = !guide; $('guide-toggle').textContent = guide ? '⌁ Скрыть подсказку' : '⌁ Найти листочек'; if (collected.length === 5)
+$('guide-toggle').onclick = () => { guide = !guide; $('guide-toggle').textContent = guide ? '⌁ Скрыть подсказку' : '⌁ Найти листочек'; $('guide-toggle').setAttribute('aria-pressed', String(guide)); if (collected.length === 5)
     toast('Все листья уже в гербарии. Наслаждайтесь прогулкой.'); };
 $('reset').onclick = () => $('reset-confirm').hidden = false;
 $('reset-no').onclick = () => $('reset-confirm').hidden = true;
@@ -129,8 +137,18 @@ class ForestSound {
 }
 const sound = new ForestSound();
 $('sound').onclick = () => sound.toggle().catch(() => toast('Не удалось включить звук. Попробуйте ещё раз.'));
-$('start').onclick = () => { started = true; $('welcome').close(); if ($('start-sound').checked)
-    sound.toggle().catch(() => { }); toast('Первый листочек совсем рядом. Следуйте по тропинке.'); };
+$('start').onclick = () => {
+    started = true;
+    $('welcome').close();
+    $('game').classList.add('walking');
+    if ($('start-sound').checked)
+        sound.toggle().catch(() => { });
+    toast(collected.length === species.length ? 'Все листья уже в гербарии. Приятной прогулки!' :
+        collected.length ? 'В гербарии уже ' + collected.length + ' из ' + species.length + '. Нажмите на лист, чтобы подойти и подобрать его.' :
+            'Первый листочек совсем рядом. Следуйте по тропинке.');
+};
+const forestWidth = 1536, forestHeight = 1024, pickupRadius = 62, walkSpeed = 112;
+const spawnPoint = { x: 710, y: 850 };
 const nodes = [{ x: 725, y: 960 }, { x: 705, y: 820 }, { x: 700, y: 670 }, { x: 660, y: 594 }, { x: 786, y: 482 }, { x: 866, y: 360 }, { x: 882, y: 291 }, { x: 859, y: 218 }, { x: 918, y: 130 }, { x: 943, y: 42 }, { x: 500, y: 570 }, { x: 300, y: 517 }, { x: 163, y: 427 }, { x: 201, y: 353 }, { x: 349, y: 280 }, { x: 515, y: 236 }, { x: 975, y: 468 }, { x: 1165, y: 510 }, { x: 1342, y: 459 }, { x: 1445, y: 373 }, { x: 1404, y: 303 }, { x: 1333, y: 261 }];
 const edges = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [3, 10], [10, 11], [11, 12], [12, 13], [13, 14], [14, 15], [4, 16], [16, 17], [17, 18], [18, 19], [19, 20], [20, 21]];
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -150,32 +168,31 @@ function route(from, to) { const a = nearestEdge(from), b = nearestEdge(to); if 
         ds[next] = nd;
         prev[next] = u;
     } });
-} const result = []; for (let u = end; u !== start && u >= 0; u = prev[u])
+} const result = []; for (let u = end; u >= 0; u = prev[u])
     result.unshift(pts[u]); return result; }
 class ForestScene extends Phaser.Scene {
     constructor() {
         super('Forest');
         this.leafObjects = [];
-        this.sparks = [];
         this.waypoints = [];
         this.walkTime = 0;
         this.idleFrame = 8;
-        this.previousNear = -1;
+        this.walkFrameOffset = 4;
         this.ready = false;
+        this.targetLeaf = -1;
+        this.guideOrigin = null;
     }
     preload() { this.load.image('forest', 'assets/forest.png'); this.load.image('leaves', 'assets/leaves.png'); this.load.spritesheet('denim', 'assets/summer/denim.webp', { frameWidth: 320, frameHeight: 420, endFrame: 8 }); this.load.on('loaderror', () => toast('Не удалось загрузить часть леса. Обновите страницу.')); }
     create() {
         scene = this;
         this.add.image(0, 0, 'forest').setOrigin(0);
-        this.shadow = this.add.ellipse(710, 850, 34, 13, 0x303d29, .25);
-        this.girl = this.add.sprite(710, 850, 'denim', this.idleFrame).setOrigin(.5, 406 / 420).setScale(.24);
-        this.cameras.main.setBounds(0, 0, 1536, 1024);
-        this.cameras.main.startFollow(this.girl, true, .045, .045);
+        this.shadow = this.add.ellipse(spawnPoint.x, spawnPoint.y, 34, 13, 0x303d29, .25);
+        this.girl = this.add.sprite(spawnPoint.x, spawnPoint.y, 'denim', this.idleFrame).setOrigin(.5, 406 / 420).setScale(.24);
+        this.cameras.main.setBounds(0, 0, forestWidth, forestHeight);
         this.resize();
+        this.cameras.main.startFollow(this.girl, false, .045, .045);
         this.scale.on('resize', () => this.resize());
-        this.cursors = this.input.keyboard.createCursorKeys();
-        this.keys = this.input.keyboard.addKeys('W,A,S,D');
-        this.input.keyboard.addCapture(['W', 'A', 'S', 'D', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'SPACE']);
+        this.keys = this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT', false);
         const source = this.textures.get('leaves').getSourceImage();
         for (let i = 0; i < 5; i++)
             this.textures.get('leaves').add('leaf' + i, 0, leafCrops[i][0], 0, leafCrops[i][1] - leafCrops[i][0], source.height);
@@ -187,107 +204,171 @@ class ForestScene extends Phaser.Scene {
         for (let i = 0; i < 27; i++) {
             const p = this.add.circle(Phaser.Math.Between(20, 1510), Phaser.Math.Between(20, 990), Phaser.Math.FloatBetween(.7, 1.6), 0xfff3c1, .45);
             this.tweens.add({ targets: p, x: p.x + Phaser.Math.Between(-40, 40), y: p.y - 60, alpha: .05, duration: 5000 + i * 170, yoyo: true, repeat: -1 });
-            this.sparks.push(p);
         }
         this.marker = this.add.ellipse(0, 0, 26, 11).setStrokeStyle(1, 0xffe6ad, .7).setVisible(false);
         this.guideLine = this.add.graphics();
-        this.input.on('pointerdown', (p) => { if (!started || modal())
-            return; const q = this.cameras.main.getWorldPoint(p.x, p.y); let target = q; const clicked = species.findIndex((s, i) => !collected.includes(i) && dist(s, q) < 28); if (clicked >= 0) {
-            target = species[clicked];
-            if (dist(this.girl, target) < 61) {
-                nearest = clicked;
-                pickUp();
+        this.girl.setDepth(1);
+        this.input.on('pointerdown', (p) => {
+            if (!started || modal() || p.button > 0)
+                return;
+            this.cancelRoute();
+            const point = this.cameras.main.getWorldPoint(p.x, p.y);
+            const clicked = species.findIndex((leaf, i) => !collected.includes(i) && dist(leaf, point) < 28);
+            this.targetLeaf = clicked;
+            if (clicked >= 0 && dist(this.girl, species[clicked]) <= pickupRadius) {
+                collectLeaf(clicked);
                 return;
             }
-        } this.waypoints = route(this.girl, target); const end = this.waypoints[this.waypoints.length - 1]; if (end) {
-            this.marker.setPosition(end.x, end.y).setVisible(true);
-            this.tweens.add({ targets: this.marker, alpha: { from: 1, to: .2 }, duration: 800 });
-        } });
+            this.waypoints = route(this.girl, clicked >= 0 ? species[clicked] : point);
+            const end = this.waypoints[this.waypoints.length - 1];
+            if (end) {
+                this.marker.setPosition(end.x, end.y).setAlpha(1).setVisible(true);
+                this.tweens.add({ targets: this.marker, alpha: .2, duration: 800 });
+            }
+        });
         this.ready = true;
         updateCount();
         $('welcome').showModal();
         window.herbarium = { getState: () => ({ position: { x: this.girl.x, y: this.girl.y }, collected: [...collected], nearest, started, route: this.waypoints.length, dialog: document.querySelector('dialog[open]')?.id }), species: species.map(s => ({ x: s.x, y: s.y, name: s.name })) };
     }
-    resize() { const w = this.scale.width, h = this.scale.height; this.cameras.main.setZoom(w < 700 ? .95 : Math.max(.85, Math.min(1.35, h / 800))); }
-    stopWalking() { this.waypoints = []; this.marker?.setVisible(false); this.input?.keyboard?.resetKeys(true); }
-    reset() { this.stopWalking(); this.girl.setPosition(710, 850); this.leafObjects.forEach(o => o.setVisible(true)); nearest = -1; guide = false; $('guide-toggle').textContent = '⌁ Найти листочек'; }
-    update(time, delta) {
+    resize() {
+        const { width, height } = this.scale;
+        const preferred = width < 700 ? .95 : Phaser.Math.Clamp(height / 800, .85, 1.35);
+        this.cameras.main.setZoom(Math.max(preferred, width / forestWidth, height / forestHeight));
+    }
+    cancelRoute() {
+        this.waypoints.length = 0;
+        this.targetLeaf = -1;
+        if (this.marker?.visible) {
+            this.tweens.killTweensOf(this.marker);
+            this.marker.setVisible(false);
+        }
+    }
+    stopWalking() {
+        this.cancelRoute();
+        this.input?.keyboard?.resetKeys();
+        nearest = -1;
+        $('prompt').hidden = true;
+    }
+    reset() {
+        this.stopWalking();
+        this.girl.setPosition(spawnPoint.x, spawnPoint.y).setFlipX(false).setFrame(8);
+        this.idleFrame = 8;
+        this.walkFrameOffset = 4;
+        this.walkTime = 0;
+        this.cameras.main.startFollow(this.girl, false, .045, .045);
+        this.leafObjects.forEach(leaf => leaf.setVisible(true));
+        guide = false;
+        $('guide-toggle').textContent = '⌁ Найти листочек';
+        $('guide-toggle').setAttribute('aria-pressed', 'false');
+    }
+    moveWithKeys(dx, dy, step) {
+        const length = Math.hypot(dx, dy);
+        if (!length)
+            return;
+        const next = { x: this.girl.x + dx / length * step, y: this.girl.y + dy / length * step };
+        const edge = nearestEdge(next);
+        const trailWidth = 37;
+        if (edge.d > trailWidth) {
+            next.x = edge.p.x + (next.x - edge.p.x) * trailWidth / edge.d;
+            next.y = edge.p.y + (next.y - edge.p.y) * trailWidth / edge.d;
+        }
+        this.girl.setPosition(Phaser.Math.Clamp(next.x, 25, forestWidth - 26), Phaser.Math.Clamp(next.y, 40, forestHeight - 39));
+    }
+    advanceRoute(step) {
+        while (step > 0 && this.waypoints.length) {
+            const target = this.waypoints[0], remaining = dist(this.girl, target);
+            if (remaining <= step) {
+                this.girl.setPosition(target.x, target.y);
+                this.waypoints.shift();
+                step -= remaining;
+            }
+            else {
+                const ratio = step / remaining;
+                this.girl.setPosition(this.girl.x + (target.x - this.girl.x) * ratio, this.girl.y + (target.y - this.girl.y) * ratio);
+                break;
+            }
+        }
+        if (this.targetLeaf >= 0 && dist(this.girl, species[this.targetLeaf]) <= pickupRadius)
+            collectLeaf(this.targetLeaf);
+        if (!this.waypoints.length)
+            this.cancelRoute();
+    }
+    animateWalk(dx, dy, delta) {
+        const distance = Math.hypot(dx, dy);
+        if (distance < .001) {
+            this.girl.setFrame(this.idleFrame);
+            return;
+        }
+        if (Math.abs(dx) > distance * .15)
+            this.girl.setFlipX(dx < 0);
+        if (Math.abs(dy) > distance * .2)
+            this.walkFrameOffset = dy < 0 ? 0 : 4;
+        this.idleFrame = Math.abs(dy) <= distance * .2 ? 8 : this.walkFrameOffset + 1;
+        this.walkTime += delta;
+        this.girl.setFrame(this.walkFrameOffset + Math.floor(this.walkTime / 115) % 4);
+    }
+    closestLeaf(radius = Infinity) {
+        let closest = -1;
+        species.forEach((leaf, i) => {
+            if (collected.includes(i))
+                return;
+            const distance = dist(this.girl, leaf);
+            if (distance < radius) {
+                radius = distance;
+                closest = i;
+            }
+        });
+        return closest;
+    }
+    drawGuide(active) {
+        if (!guide || !active || collected.length === species.length) {
+            if (this.guideOrigin)
+                this.guideLine.clear();
+            this.guideOrigin = null;
+            return;
+        }
+        if (this.guideOrigin && dist(this.guideOrigin, this.girl) < 8)
+            return;
+        this.guideOrigin = { x: this.girl.x, y: this.girl.y };
+        this.guideLine.clear();
+        let previous = this.guideOrigin, offset = 8;
+        for (const point of route(previous, species[this.closestLeaf()])) {
+            const length = dist(previous, point);
+            for (; offset < length; offset += 20) {
+                const t = offset / length;
+                const x = previous.x + (point.x - previous.x) * t, y = previous.y + (point.y - previous.y) * t;
+                this.guideLine.fillStyle(0x593613, .72).fillCircle(x, y, 3.6);
+                this.guideLine.fillStyle(0xffefb3, .98).fillCircle(x, y, 2.3);
+            }
+            offset -= length;
+            previous = point;
+        }
+    }
+    update(_time, delta) {
         if (!this.ready)
             return;
-        const active = started && !modal();
-        let dx = 0, dy = 0;
-        const dt = Math.min(delta, 40) / 1000, speed = 112;
-        if (active) {
-            dx = Number(this.cursors.right.isDown || this.keys.D.isDown) - Number(this.cursors.left.isDown || this.keys.A.isDown);
-            dy = Number(this.cursors.down.isDown || this.keys.S.isDown) - Number(this.cursors.up.isDown || this.keys.W.isDown);
-            if (dx || dy)
-                this.waypoints = [];
-            else if (this.waypoints.length) {
-                const p = this.waypoints[0], d = dist(this.girl, p);
-                if (d < speed * dt + 2) {
-                    this.girl.setPosition(p.x, p.y);
-                    this.waypoints.shift();
-                    if (!this.waypoints.length)
-                        this.marker.setVisible(false);
-                }
-                else {
-                    dx = (p.x - this.girl.x) / d;
-                    dy = (p.y - this.girl.y) / d;
-                }
+        const beforeX = this.girl.x, beforeY = this.girl.y;
+        const frameDelta = Math.min(delta, 100);
+        const step = walkSpeed * frameDelta / 1000;
+        if (started && !modal()) {
+            const left = this.keys.LEFT.isDown || this.keys.A.isDown, right = this.keys.RIGHT.isDown || this.keys.D.isDown;
+            const up = this.keys.UP.isDown || this.keys.W.isDown, down = this.keys.DOWN.isDown || this.keys.S.isDown;
+            if (left || right || up || down) {
+                this.cancelRoute();
+                this.moveWithKeys(Number(right) - Number(left), Number(down) - Number(up), step);
             }
-        }
-        const moving = !!(dx || dy);
-        if (moving) {
-            const len = Math.hypot(dx, dy);
-            dx /= len;
-            dy /= len;
-            let next = { x: this.girl.x + dx * speed * dt, y: this.girl.y + dy * speed * dt };
-            const n = nearestEdge(next);
-            if (n.d > 37) {
-                const away = dist(next, n.p);
-                next = { x: n.p.x + (next.x - n.p.x) * 37 / away, y: n.p.y + (next.y - n.p.y) * 37 / away };
-            }
-            this.girl.setPosition(Phaser.Math.Clamp(next.x, 25, 1510), Phaser.Math.Clamp(next.y, 40, 985));
-            if (dx)
-                this.girl.setFlipX(dx < 0);
-            const walkFrameOffset = dy < 0 ? 0 : 4;
-            this.idleFrame = dy === 0 ? 8 : walkFrameOffset + 1;
-            this.walkTime += delta;
-            this.girl.setFrame(walkFrameOffset + Math.floor(this.walkTime / 115) % 4);
+            else if (this.waypoints.length)
+                this.advanceRoute(step);
         }
         else
-            this.girl.setFrame(this.idleFrame);
+            this.cancelRoute();
+        this.animateWalk(this.girl.x - beforeX, this.girl.y - beforeY, frameDelta);
         this.shadow.setPosition(this.girl.x, this.girl.y - 1);
-        nearest = -1;
-        if (active) {
-            let d = 62;
-            species.forEach((s, i) => { const n = dist(this.girl, s); if (!collected.includes(i) && n < d) {
-                d = n;
-                nearest = i;
-            } });
-        }
+        const active = started && !modal();
+        nearest = active ? this.closestLeaf(pickupRadius) : -1;
         $('prompt').hidden = nearest < 0;
-        this.guideLine.clear();
-        if (guide && active && collected.length < 5) {
-            let best = -1, bd = Infinity;
-            species.forEach((s, i) => { if (!collected.includes(i)) {
-                const d = dist(this.girl, s);
-                if (d < bd) {
-                    bd = d;
-                    best = i;
-                }
-            } });
-            if (best >= 0) {
-                const path = route(this.girl, species[best]);
-                this.guideLine.lineStyle(2, 0xffe6a6, .32);
-                let prev = this.girl;
-                path.forEach(p => { const d = dist(prev, p); for (let k = 8; k < d; k += 20) {
-                    const t = k / d;
-                    this.guideLine.fillStyle(0xffe6a6, .52);
-                    this.guideLine.fillCircle(prev.x + (p.x - prev.x) * t, prev.y + (p.y - prev.y) * t, 2);
-                } prev = p; });
-            }
-        }
+        this.drawGuide(active);
     }
 }
 const game = new Phaser.Game({ type: Phaser.AUTO, parent: 'game', backgroundColor: '#596a48', scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight }, render: { antialias: true, pixelArt: false }, scene: [ForestScene], audio: { noAudio: true } });

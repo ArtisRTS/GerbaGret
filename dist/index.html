@@ -4,8 +4,8 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#253824">
   <title>Тихий гербарий · Летняя тропа и Сибирь</title>
-  <link rel="stylesheet" href="summer.css?v=8"><link rel="stylesheet" href="journal.css?v=4">
-  <link rel="stylesheet" href="observations.css?v=8">
+  <link rel="stylesheet" href="summer.css?v=9"><link rel="stylesheet" href="journal.css?v=9">
+  <link rel="stylesheet" href="observations.css?v=9">
 </head>
 <body>
   <canvas id="forest" aria-label="Летняя тропа. Нажмите на дорожку, чтобы идти, или на лист, чтобы поднять его."></canvas>
@@ -13,7 +13,10 @@
   <div id="marks"></div>
   <div id="exits"></div>
   <header class="hud">
-    <h1>Тихий гербарий<small id="place">Берёзовая опушка</small></h1>
+    <h1><svg class="sprig" viewBox="0 0 42 64" aria-hidden="true">
+      <path d="M5 61Q24 45 26 15M18 43Q13 38 9 32M22 32Q29 26 33 26M23 25Q19 20 16 14M12 54Q19 50 25 49"/>
+      <path d="M26 17Q22 8 34 2Q34 11 26 17ZM21 22Q11 20 11 8Q20 12 21 22ZM27 29Q30 18 41 19Q38 28 27 29ZM15 40Q3 38 3 25Q13 29 15 40ZM17 50Q25 40 36 44Q31 52 17 50Z"/>
+    </svg>Тихий гербарий<small id="place">Берёзовая опушка</small></h1>
     <nav>
       <button id="sound" class="glass round" title="Звуки леса" aria-label="Звуки леса" aria-pressed="true">
         <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="wave" d="M16 9q2.4 3 0 6m3-9q5 6 0 12"/><path class="mute" d="m16 10 5 5m0-5-5 5"/></svg>
@@ -67,5 +70,5 @@
     </section>
     <a href="autumn.html">Перейти в осенний лес →</a>
   </dialog>
-  <script src="forest-audio.js"></script><script src="species.js?v=7"></script><script src="observations.js?v=8"></script><script src="journal.js?v=7"></script><script src="summer.js?v=8"></script>
+  <script src="forest-audio.js"></script><script src="species.js?v=7"></script><script src="observations.js?v=9"></script><script src="journal.js?v=9"></script><script src="summer.js?v=9"></script>
 </body></html>

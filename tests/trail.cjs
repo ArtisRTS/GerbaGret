@@ -99,6 +99,7 @@ class Element {
   showModal() { this.open = true; }
   close() { this.open = false; }
   focus() {}
+  matches() { return false; }
 
   addEventListener(type, listener, options) {
     const list = this.listeners.get(type) ?? [];
@@ -165,6 +166,7 @@ class Canvas extends Element {
 class Image extends Element {
   constructor() {
     super('img');
+    this.complete = true;
     this.width = this.naturalWidth = 1672;
     this.height = this.naturalHeight = 941;
   }
@@ -188,7 +190,7 @@ const buttonFor = (session, id, name) => {
   return candidates[0];
 };
 
-async function start(entries = new Map()) {
+async function start(entries = new Map(), { reduced = true } = {}) {
   const elements = new Map();
   const html = read('index.html');
   for (const [, tag, id, tail] of html.matchAll(/<([a-z]+)\b[^>]*?\bid="([^"]+)"([^>]*)>/gi)) {
@@ -222,7 +224,7 @@ async function start(entries = new Map()) {
   };
   const env = vm.createContext({
     window: win, document, URL, Image, HTMLCanvasElement: Canvas, Path2D: Shape, innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1,
-    matchMedia: () => ({ matches: true, addEventListener: noOp }),
+    matchMedia: () => ({ matches: reduced, addEventListener: noOp }),
     localStorage: {
       getItem: key => entries.get(key) ?? null,
       setItem: (key, value) => { entries.set(key, String(value)); },
@@ -292,9 +294,13 @@ async function start(entries = new Map()) {
     found: () => (entries.get(collectionKey) || '').split(',').filter(Boolean),
     position: () => JSON.parse(entries.get(walkKey) ?? 'null'),
     pagehide: () => win.dispatch('pagehide'),
-    tick(frames = 1) {
+    visibility(hidden) {
+      document.hidden = hidden;
+      document.dispatch('visibilitychange');
+    },
+    tick(frames = 1, step = 50) {
       for (let i = 0; i < frames; i++) {
-        now += 50;
+        now += step;
         const callbacks = Array.from(pending.values());
         pending.clear();
         for (const callback of callbacks) callback(now);
@@ -367,7 +373,14 @@ function verifyMap(session, region) {
   assert(session.el('paper').open, 'The map dialog should be open');
   const localAreas = regionAreas.get(region);
   assert.equal(session.el('pins').querySelectorAll('button').length, localAreas.size);
-  for (const [name] of localAreas.values()) buttonFor(session, 'pins', name);
+  for (const [area, [name]] of localAreas) {
+    const pin = buttonFor(session, 'pins', name);
+    const noteCount = session.observations.filter(item => item.area === area).length;
+    const sampleCount = session.species.filter(item => item.area === area).length;
+    const accessibleName = pin.getAttribute('aria-label');
+    assert(accessibleName.includes('Листья ') && accessibleName.includes('/ '+sampleCount+'. Зарисовки '));
+    assert(accessibleName.endsWith('/ '+noteCount), 'Wrong observation total for '+name);
+  }
 }
 
 function chooseRegion(session, region) {
@@ -537,6 +550,28 @@ function collect(session, action, count) {
 }
 
 async function main() {
+  const distances = [];
+  for (const fps of [10, 30, 60, 120]) {
+    const session = await start(new Map(), { reduced:false });
+    session.tick();
+    session.el('forest').walkTo(902,580);
+    const position = () => { session.pagehide(); return session.position(); };
+    const before = position();
+    session.tick(fps, 1000/fps);
+    const after = position();
+    const travelled = before.branch === after.branch ? Math.abs(after.d-before.d) : before.d+after.d;
+    assert(travelled > 60, 'Walker should be moving');
+    distances.push(travelled);
+    session.visibility(true);
+    session.tick(2, 5000);
+    session.visibility(false);
+    session.tick(1, 5000);
+    assert.deepEqual(position(), after, 'Background time should not advance a walk');
+    session.tick(3);
+    assert.notDeepEqual(position(), after, 'Walking should resume');
+  }
+  assert(Math.max(...distances)-Math.min(...distances)<1, 'Distance varies with frame rate: '+distances);
+  console.log('PASS motion at 10/30/60/120 simulated frames per second and tab suspension');
   const herbs = ['maral', 'redbrush', 'goldenroot', 'peony', 'redroot', 'sagan'];
   const oldNotes = observationIds.filter(id => !herbs.includes(id));
   const previousNotes = await start(new Map([[observationsKey, JSON.stringify(oldNotes)]]));

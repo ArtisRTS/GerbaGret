@@ -28,6 +28,11 @@
 .forest-notes [hidden] { display: none !important; }
 
 .forest-notes__header {
+  position: sticky;
+  top: -1px;
+  z-index: 2;
+  background: #faf0d8;
+  box-shadow: 0 -42px 0 #faf0d8;
   display: flex;
   align-items: start;
   justify-content: space-between;
@@ -45,6 +50,7 @@
 }
 
 .forest-notes h2 {
+  outline: none;
   margin: 0;
   font: 550 clamp(36px, 6vw, 64px)/.95 Caveat, Georgia, serif;
   letter-spacing: -.018em;
@@ -179,6 +185,24 @@
 .forest-notes__thumb svg { width: 66px; height: 57px; }
 .forest-notes__thumb svg path { stroke-width: 4.6; }
 .forest-notes__thumb--missing svg { filter: grayscale(1) sepia(.55); opacity: .64; }
+
+@media(min-width:711px) and (max-height:815px){
+  .forest-notes{padding:20px 26px}
+  .forest-notes h2{font-size:42px}
+  .forest-notes__header{padding-bottom:8px}
+  .forest-notes__contents{gap:12px;padding-top:12px}
+  .forest-notes__entry{min-height:58px;padding:3px 1px}
+  .forest-notes__thumb{height:48px}
+  .forest-notes__thumb svg{height:50px}
+}
+@media(max-height:480px){.forest-notes__header{position:static}}
+@media(min-width:711px) and (min-height:680px){
+  .forest-notes__header{position:static;background:none;box-shadow:none}
+}
+@media(prefers-reduced-motion:no-preference){
+  .forest-notes__thumb svg{transition:transform .22s ease-out}
+  .forest-notes__entry:hover svg{transform:scale(1.08) rotate(-4deg)}
+}
 
 .forest-notes__entry-page {
   display: grid;

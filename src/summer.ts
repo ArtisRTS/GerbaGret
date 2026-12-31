@@ -19,14 +19,17 @@
   const loadingButtons = ['album','guide','help','map','travel','notes'].map(id=>el<HTMLButtonElement>(id));
   loadingButtons.forEach(b=>b.disabled=true);
   type Observation = {id:string,area:Area,name:string};
-  type Mark = {item:Observation,button:HTMLButtonElement,center:Point};
+  type Mark = {item:Observation,button:HTMLButtonElement,center:Point,img:HTMLImageElement,hover:number};
   const notes=(window as any).forestNotes;
   const specimens:Observation[]=notes.items;
   const marks:Mark[]=[];
   let inspecting:Observation|undefined;
   const audio = (window as any).forestAudio;
   const paper = el<HTMLDialogElement>('paper');
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let reduced = motion.matches;
+  motion.addEventListener('change',()=>{reduced=motion.matches});
+  const smooth=(v:number)=>v*v*(3-2*v);
   const clamp = (v:number,a:number,b:number) => Math.max(a,Math.min(b,v));
   const dist = (a:Point,b:Point) => Math.hypot(a.x-b.x,a.y-b.y);
   const mix = (a:Point,b:Point,t:number) => ({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
@@ -111,7 +114,19 @@
   function point({branch,d}:Place):Point{
     const line=paths[branch];
     for(let i=1;i<line.length;i++)if(line[i].d>=d){
-      const a=line[i-1],b=line[i]; return mix(a,b,(d-a.d)/(b.d-a.d));
+      const a=line[i-1],b=line[i];
+      // Round the bend locally, preserving the distance scale used by old saves.
+      const j=d-a.d<b.d-d?i-1:i;
+      if(j>0&&j<line.length-1){
+        const prev=line[j-1],mid=line[j],next=line[j+1];
+        const r=Math.min(26,(mid.d-prev.d)*.45,(next.d-mid.d)*.45);
+        if(Math.abs(d-mid.d)<r){
+          const t=(d-mid.d+r)/(2*r);
+          const start=mix(mid,prev,r/(mid.d-prev.d)),finish=mix(mid,next,r/(next.d-mid.d));
+          return mix(mix(start,mid,t),mix(mid,finish,t),t);
+        }
+      }
+      return mix(a,b,(d-a.d)/(b.d-a.d));
     }
     return line[line.length-1];
   }
@@ -174,7 +189,10 @@
   };
   let pos=nearest({x:679,y:798}),destination:Place|null=null,chosen:Leaf|undefined,returnTo:Place|null=null;
   let action=0,book=false,ready=false,walkTime=0,faceLeft=false,away=true,pose=1;
-  let elapsed=0,last=0,tipUntil=0,markAt=-10;
+  let elapsed=0,last:number|undefined,tipUntil=0,markAt=-10;
+  let speed=0,stride=0,lookX=0,lookY=0;
+  let cameraDirty=true;
+  document.addEventListener('visibilitychange',()=>{last=undefined});
   let w=0,h=0,zoom=1,cx=0,cy=0,ratio=1;
   const pics:Record<string,HTMLImageElement>={},cutouts:Record<string,HTMLCanvasElement|HTMLImageElement>={};
   const tip=(message:string,duration=5)=>{
@@ -196,7 +214,10 @@
   let here=chapter(area),entered=0,leaving:Area|undefined;
   const signs:{button:HTMLButtonElement,branch:number}[]=[];
   const visited=new Set<Area>();
+  let overlayX=NaN,overlayY=NaN;
   function placeSigns(){
+    overlayX=overlayY=NaN;
+    document.body.setAttribute('data-region',regionOf(area));
     el('place').textContent=title(area);
     el('other').textContent=regionOf(area)==='summer'?'Сибирь':'Летняя тропа';
     canvas.setAttribute('aria-label',title(area)+'. Нажмите на тропу, чтобы идти, или на лист, чтобы поднять его.');
@@ -207,8 +228,8 @@
       img.alt='';img.src='assets/observations/'+item.id+'.webp';
       button.setAttribute('aria-label','Рассмотреть. '+item.name);
       button.className='wild';button.classList.toggle('recorded',notes.has(item.id));
-      button.append(img);button.onclick=()=>approach(item);
-      el('marks').append(button);marks.push({item,button,center:edges[item.id]});
+      button.onclick=()=>approach(item);
+      el('marks').append(button);marks.push({item,button,center:edges[item.id],img,hover:0});
     }
     gates[area].forEach((gate,branch)=>{
       if(!gate)return;
@@ -218,25 +239,53 @@
       signs.push({button,branch});el('exits').append(button);
     });
   }
+  // Paint the plant behind the walker. A transparent DOM button keeps the same
+  // pointer target and keyboard focus even when she stands in front of it.
+  function drawPlants(dt:number){
+    const size=(h<=480?38:clamp(w*.047,47,85))/zoom;
+    for(const mark of marks){
+      const {button,img,center}=mark;
+      if(!img.naturalWidth||!img.naturalHeight||!img.complete)continue;
+      if(center.x<cx-size||center.y<cy-size||center.x>cx+w/zoom+size||center.y>cy+h/zoom+size)continue;
+      const hover=button.matches(':hover,:focus-visible')?1:0;
+      mark.hover+=(hover-mark.hover)*(reduced?1:1-Math.exp(-dt*14));
+      const scale=(1+.14*mark.hover)*size/Math.max(img.naturalWidth,img.naturalHeight);
+      const sw=img.naturalWidth*scale,sh=img.naturalHeight*scale;
+      ctx.save();ctx.translate(center.x,center.y);
+      if(!button.classList.contains('recorded')){
+        const glow=ctx.createRadialGradient(0,0,0,0,0,size*.68);
+        glow.addColorStop(0,'#fff1a993');glow.addColorStop(1,'#fff3ac00');
+        ctx.fillStyle=glow;ctx.fillRect(-size,-size,size*2,size*2);
+        const pulse=reduced?1:.84+.16*Math.sin(elapsed*2.3+center.x);
+        const r=9*pulse/zoom;
+        ctx.save();ctx.translate(size*.4,-size*.45);ctx.scale(r,r);
+        ctx.fillStyle='#fffbe5';ctx.shadowColor='#ffe694';ctx.shadowBlur=5;ctx.fill(star);ctx.restore();
+      }
+      ctx.shadowColor='#29250699';ctx.shadowBlur=2;ctx.shadowOffsetY=3;
+      ctx.drawImage(img,-sw/2,-sh/2,sw,sh);ctx.restore();
+    }
+  }
   function drawSigns(){
+    if(cx===overlayX&&cy===overlayY&&!destination)return;
+    overlayX=cx;overlayY=cy;
     for(const {button,center} of marks){
       const x=(center.x-cx)*zoom,y=(center.y-cy)*zoom;
-      button.hidden=x < -36||x>w+36||y< -36||y>h+36;
-      button.style.transform='translate('+Math.round(x)+'px,'+Math.round(y)+'px) translate(-50%,-50%)';
+      const hidden=x < -44||x>w+44||y< -44||y>h+44;
+      if(button.hidden!==hidden)button.hidden=hidden;
+      if(!hidden)button.style.transform='translate('+x.toFixed(2)+'px,'+y.toFixed(2)+'px) translate(-50%,-50%)';
     }
     signs.forEach(({button,branch})=>{
       const p=end(branch),x=(p.x-cx)*zoom,y=(p.y-cy)*zoom;
       const left=p.x<835;
-      const margin=w<560?56:70;
+      const margin=w<560?63:80;
       const top=h<500?80:116;
       const fromBottom=p.y>880;
-      const sx=clamp(x+(fromBottom?(left?-110:110):left?-16:16),margin,w-margin);
-      let sy=clamp(y+(p.y>600?-65:44),top,h-(h<500?80:110));
-      if(!fromBottom&&h>500&&Math.abs((point(pos).x-cx)*zoom-sx)<74&&Math.abs((point(pos).y-cy)*zoom-sy)<95){
-        sy=clamp(y+60,top,h-110);
-      }
+      const sx=fromBottom&&w<=665?(left?margin:w-margin):
+        clamp(x+(fromBottom?(left?-110:110):left?-16:16),margin,w-margin);
+      const bottom=h<500?80:w<=665?158:110;
+      const sy=clamp(y+(fromBottom?-65:52),top,h-bottom);
       button.classList.toggle('left',left);
-      button.style.transform='translate('+Math.round(sx)+'px,'+Math.round(sy)+'px) translate(-50%,-50%)';
+      button.style.transform='translate('+sx.toFixed(2)+'px,'+sy.toFixed(2)+'px) translate(-50%,-50%)';
       const edge=w>=1000?160:45;
       button.hidden=regionOf(area)==='summer'&&(x< -edge||x>w+edge||y< -90||y>h+90);
     });
@@ -265,10 +314,12 @@
     pos=branch>=0?{branch,d:Math.max(0,end(branch).d-135)}:
       area==='woods'?nearest({x:679,y:798}):{branch:0,d:end(0).d*.76};
     destination=returnTo=null;leaving=chosen=inspecting=undefined;
+    speed=stride=lookX=lookY=walkTime=0;
     pose=branch>0?8:1;faceLeft=false;away=pose===1;
     entered=visited.has(area)?-10:elapsed;visited.add(area);
     camera(true);placeSigns();remember();
-    if(!reduced)canvas.animate?.([{opacity:.3},{opacity:1}],{duration:480,easing:'ease-out'});
+    cameraDirty=true;
+    if(!reduced)canvas.animate?.([{opacity:.55},{opacity:1}],{duration:460,easing:'ease-out'});
     tip(reset?'Нажмите на тропинку или на мерцающий листочек':title(area)+'  ·  '+progress(area),4);
   }
   function refresh(){
@@ -282,7 +333,16 @@
   function approach(item:Observation){
     if(!ready||book||action||paper.open)return;
     travelTo(item.area,()=>{
-      go(nearest(edges[item.id]));
+      const plant=edges[item.id],spot=nearest(plant);
+      // If her head would hide the specimen, stop a step to one side.
+      const score=(place:Place)=>{
+        const p=point(place),dx=Math.abs(p.x-plant.x),dy=p.y-plant.y;
+        return dist(p,plant)+(dy>0&&dy<178?Math.max(0,66-dx)*2:0);
+      };
+      const options=[spot,...[-84,84].map(offset=>({
+        branch:spot.branch,d:clamp(spot.d+offset,0,end(spot.branch).d)
+      }))];
+      go(options.sort((a,b)=>score(a)-score(b))[0]);
       inspecting=item;
     });
   }
@@ -346,7 +406,15 @@
     el('herbs').hidden=browsing!=='siberia';
     for(const a of regions[browsing]){
       const btn=document.createElement('button'),count=document.createElement('b');
-      btn.className=a;count.textContent=progress(a);
+      const local=specimens.filter(o=>o.area===a);
+      const sketched=local.filter(o=>notes.has(o.id)).length;
+      const tally=sketched+' / '+local.length;
+      const samples=document.createElement('span'),sketches=document.createElement('span');
+      samples.textContent=progress(a);sketches.textContent=tally;
+      count.append(samples,sketches);
+      btn.className=a;
+      btn.setAttribute('aria-label',title(a)+'. Листья '+progress(a)+'. Зарисовки '+tally);
+      btn.title='Листья '+progress(a)+' · Зарисовки '+tally;
       btn.append(title(a),count);
       if(a===area)btn.setAttribute('aria-current','location');
       btn.onclick=()=>{paper.close();travelTo(a)};
@@ -398,7 +466,8 @@
   function go(place:Place,l?:Leaf,exit?:Area){
     if(!ready||book||action||paper.open)return;
     if(l&&chosen===l)return;
-    returnTo=l&&!chosen&&!inspecting&&!leaving&&destination&&distance(destination,place)>60?destination:null;
+    const samePath=destination&&Math.abs(distance(pos,place)+distance(place,destination)-distance(pos,destination))<1;
+    returnTo=l&&samePath&&!chosen&&!inspecting&&!leaving&&destination&&distance(destination,place)>60?destination:null;
     inspecting=undefined;leaving=exit;chosen=l;destination=place;markAt=elapsed;
     tipUntil=0;
   }
@@ -422,7 +491,7 @@
   });
   function falling(l:Leaf){
     const time=elapsed-entered;
-    return reduced?0:clamp(1-time/(1.5+here.indexOf(l)*.45),0,1);
+    return reduced?0:smooth(clamp(1-time/(1.7+here.indexOf(l)*.42),0,1));
   }
   function leafPoint(l:Leaf){
     const p=point(l.spot),t=falling(l);
@@ -440,13 +509,17 @@
     go(place,undefined,gate&&dist(p,end(place.branch))<45?gate.to:undefined);
   };
   function camera(snap=false,dt=0){
-    const p=point(pos),ease=snap?1:1-Math.exp(-dt*5);
-    const x=clamp(p.x-w*.5/zoom,0,1672-w/zoom);
-    const y=clamp(p.y-h*.61/zoom,0,941-h/zoom);
+    const p=point(pos),ease=snap?1:1-Math.exp(-dt*7);
+    const x=clamp(p.x+lookX-w*.5/zoom,0,1672-w/zoom);
+    const y=clamp(p.y+lookY-h*.61/zoom,0,941-h/zoom);
     cx+=(x-cx)*ease;cy+=(y-cy)*ease;
+    if(Math.abs(x-cx)<.01)cx=x;
+    if(Math.abs(y-cy)<.01)cy=y;
   }
   function resize(){
-    w=innerWidth;h=innerHeight;ratio=Math.min(2,devicePixelRatio||1);
+    w=innerWidth;h=innerHeight;
+    ratio=Math.min(2,devicePixelRatio||1,Math.sqrt(4500000/(w*h)));
+    cameraDirty=true;overlayX=overlayY=NaN;
     canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
     zoom=Math.max(w/1672,h/941)*1.12;camera(true);
   }
@@ -460,11 +533,18 @@
       }
       return;
     }
-    if(!destination)return;
-    const before=point(pos),step=dt*(110+before.y*.09);
-    const gap=distance(pos,destination);
-    if(gap<=step+(chosen?25:0)){
-      if(chosen&&falling(chosen))return;
+    if(!destination){
+      lookX*=Math.exp(-dt*8);lookY*=Math.exp(-dt*8);
+      return;
+    }
+    const before=point(pos),cruise=110+before.y*.09;
+    const gap=Math.max(0,distance(pos,destination)-(chosen?25:0));
+    const braking=Math.sqrt(2*cruise*5*gap);
+    speed=Math.min(cruise,speed+dt*cruise*6,braking);
+    const step=dt*speed;
+    if(gap<=Math.max(.15,step)){
+      speed=stride=0;
+      if(chosen&&falling(chosen)){pose=away?1:8;return}
       if(!chosen)pos={...destination};
       destination=null;pose=away?1:8;
       if(leaving){travelTo(leaving,()=>{},area);return}
@@ -473,18 +553,24 @@
         const item=inspecting;inspecting=undefined;
         faceLeft=edges[item.id].x<before.x;pose=8;observe(item);return;
       }
-      if(chosen){faceLeft=point(chosen.spot).x<before.x;action=.001;audio.cue('leaf')}
+      if(chosen){faceLeft=point(chosen.spot).x<before.x;pose=9;action=.001;audio.cue('leaf')}
       return;
     }
     if(pos.branch===destination.branch)pos.d+=Math.sign(destination.d-pos.d)*step;
     else if(pos.d>step)pos.d-=step;
     else pos={branch:destination.branch,d:step-pos.d};
     const p=point(pos);
-    if(Math.abs(p.x-before.x)>.01)faceLeft=p.x<before.x;
-    away=p.y<before.y;
-    const old=Math.floor(walkTime/.31);walkTime+=dt;
-    if(Math.floor(walkTime/.31)!==old)audio.step();
-    pose=Math.floor(walkTime/.155)%4+(away?0:4);
+    const dx=p.x-before.x,dy=p.y-before.y;
+    if(Math.abs(dx)>step*.12)faceLeft=dx<0;
+    if(Math.abs(dy)>step*.065)away=dy<0;
+    const lead=reduced?0:.14/Math.max(dt,.001);
+    lookX+=(dx*lead-lookX)*(1-Math.exp(-dt*6));
+    lookY+=(dy*lead-lookY)*(1-Math.exp(-dt*6));
+    const old=Math.floor(walkTime*2);
+    stride=speed/cruise;
+    walkTime+=step/(cruise*.58);
+    if(Math.floor(walkTime*2)!==old)audio.step();
+    pose=(Math.floor(walkTime*4+.5)+1)%4+(away?0:4);
   }
   // The tree is painted into the forest. Cut its silhouette out of the
   // character layer so the original bark stays opaque in both directions.
@@ -519,7 +605,15 @@
     const g=ctx.createRadialGradient(0,0,0,0,0,101);
     g.addColorStop(0,'#2e180bd9');g.addColorStop(1,'#32221100');
     ctx.save();ctx.scale(1,.33);ctx.fillStyle=g;ctx.fillRect(-105,-105,210,210);ctx.restore();
-    if(!destination&&!action&&!reduced)ctx.scale(1,1+.005*Math.sin(elapsed*2));
+    if(!reduced){
+      if(stride){
+        // All four poses share a planted foot. Compensate for head offsets in the painted sheet.
+        const phase=walkTime*Math.PI*2;
+        ctx.translate(159-[164,156,164,160,155,155,164,157][pose]+2*Math.sin(phase),0);
+        const lift=3-3*Math.cos(phase*2);
+        ctx.scale(1,1+(lift-(pose%2===0?6:0))*stride/380);
+      }else if(!action)ctx.scale(1,1+.005*Math.sin(elapsed*2));
+    }
     ctx.drawImage(pics.walk,x0,y0,320,420,-160,-406,320,420);ctx.restore();
   }
   function cut(l:Leaf){
@@ -529,19 +623,37 @@
     brush.translate(-257,-79);brush.clip(new Path2D(l.shape));brush.drawImage(pics[l.id],0,0);
     cutouts[l.id]=c;
   }
-  const sparks=Array.from({length:120},()=>[Math.random()*1672,Math.random()*941,Math.random()*6.28]);
+  const sparks=Array.from({length:68},()=>[Math.random()*1672,Math.random()*941,Math.random()*6.28]);
+  const star=new Path2D('M0 -1 Q.08 -.08 .7 0Q.08 .08 0 1Q-.08 .08 -.7 0Q-.08 -.08 0 -1');
+  const motes:Record<string,HTMLCanvasElement>={};
+  function smallLeaf(id:string){
+    if(motes[id])return motes[id];
+    const art=cutouts[id],scale=Math.min(40/art.width,50/art.height);
+    const c=document.createElement('canvas');
+    c.width=Math.max(1,Math.round(art.width*scale));c.height=Math.max(1,Math.round(art.height*scale));
+    const brush=c.getContext('2d')!;
+    brush.imageSmoothingQuality='high';
+    brush.drawImage(art,0,0,c.width,c.height);
+    return motes[id]=c;
+  }
   function air(){
     if(reduced)return;
     for(const [x,y,seed] of sparks){
       const t=elapsed+seed;
-      ctx.fillStyle='rgba(255,248,181,'+(.34+.3*Math.sin(t*1.7))+')';
-      ctx.beginPath();ctx.arc(x+13*Math.sin(t*.7),y+12*Math.sin(t*1.3),1+seed*.18,0,Math.PI*2);ctx.fill();
+      if(x<cx-35||y<cy-20||x>cx+w/zoom+35||y>cy+h/zoom+20)continue;
+      ctx.fillStyle='rgba(255,248,196,'+(.29+.26*Math.sin(t*1.35))+')';
+      ctx.beginPath();ctx.arc(x+29*Math.sin(t*.45),y+15*Math.sin(t*.86),.8+seed*.19,0,Math.PI*2);ctx.fill();
     }
-    for(let i=0;i<13;i++){
-      const l=here[i%here.length],p=point(l.spot),phase=(elapsed*.15+i*.631)%1;
-      ctx.save();ctx.translate(p.x+Math.sin(i*21)*145+39*Math.sin(phase*8),p.y-250+phase*300);
-      ctx.globalAlpha=Math.sin(Math.PI*phase)*.92;ctx.rotate(1.5+Math.cos(phase*11));
-      ctx.scale(.4+.6*Math.cos(phase*13),1);ctx.drawImage(cutouts[l.id],-7,-10,14,21);ctx.restore();
+    const count=['ridge','altai','marsh','meadow'].includes(area)?3:8;
+    for(let i=0;i<count;i++){
+      const l=here[i%here.length],p=point(l.spot),phase=(elapsed*(.1+.007*(i%5))+i*.631)%1;
+      const x=p.x+Math.sin(i*21)*230+52*Math.sin(phase*8+i),y=p.y-315+phase*350;
+      if(x<cx-18||y<cy-18||x>cx+w/zoom+18||y>cy+h/zoom+18)continue;
+      const art=smallLeaf(l.id),s=.28+.035*(i%4);
+      ctx.save();ctx.translate(x,y);
+      ctx.globalAlpha=Math.sin(Math.PI*phase)*.7;ctx.rotate(i+1.4*Math.cos(phase*9+i));
+      ctx.scale(s*(.63+.37*Math.cos(phase*13+i)),s);
+      ctx.drawImage(art,-art.width/2,-art.height/2);ctx.restore();
     }
     if(area==='katun'||area==='baikal'||area==='marsh'){
       const pools=area==='katun'?[[216,195],[137,369],[152,676],[374,840]]:
@@ -568,39 +680,68 @@
   function leaf(l:Leaf,i:number){
     if(found.has(l.id)||(chosen===l&&action>.68))return;
     const p=leafPoint(l),v=reduced?.5:.5+.5*Math.sin(elapsed*2+i);
+    if(p.x<cx-60||p.y<cy-60||p.x>cx+w/zoom+60||p.y>cy+h/zoom+60)return;
     ctx.save();ctx.translate(p.x,p.y);
-    const g=ctx.createRadialGradient(0,0,2,0,0,42);
-    g.addColorStop(0,'#fffbc8');g.addColorStop(.45,'#ffe87fbf');g.addColorStop(1,'#ffdf5600');
-    ctx.fillStyle=g;ctx.globalAlpha=.7+.3*v;ctx.fillRect(-44,-44,88,88);
+    const g=ctx.createRadialGradient(0,0,2,0,0,49);
+    g.addColorStop(0,'#fffde7');g.addColorStop(.48,'#ffe6a68a');g.addColorStop(1,'#ffd97000');
+    ctx.fillStyle=g;ctx.globalAlpha=.78+.22*v;ctx.fillRect(-50,-50,100,100);
     ctx.globalAlpha=1;ctx.fillStyle='#fffde1';ctx.shadowColor='#fffebc';ctx.shadowBlur=6;
     for(const [x,y,s] of [[-16,-24-v*4,4+v*3],[18,-15,5-v*2],[6,-32,3]]){
       ctx.save();ctx.translate(x,y);ctx.scale(s,s);
-      ctx.fill(new Path2D('M0 -1 Q.08 -.08 .7 0Q.08 .08 0 1Q-.08 .08 -.7 0Q-.08 -.08 0 -1'));ctx.restore();
+      ctx.fill(star);ctx.restore();
     }
     ctx.rotate(l.angle+falling(l)*.85);ctx.shadowColor='#492900aa';ctx.shadowBlur=3;ctx.shadowOffsetY=3;
-    const art=cutouts[l.id],scale=Math.min(36/art.width,43/art.height);
+    const art=cutouts[l.id],scale=Math.min(41/art.width,49/art.height);
     const width=art.width*scale,height=art.height*scale;
     ctx.drawImage(art,-width/2,-height/2,width,height);ctx.restore();
   }
   function render(now:number){
-    const dt=Math.min(.05,(now-last)/1000);last=now;
+    const dt=last===undefined?0:clamp((now-last)/1000,0,.25);last=now;
     requestAnimationFrame(render);
-    if(book||document.hidden)return;
-    if(ready&&!paper.open){elapsed+=dt;move(dt);camera(false,dt)}
-    if(elapsed>tipUntil)el('tip').style.opacity='0';
+    if(document.hidden||((book||paper.open)&&!cameraDirty))return;
+    if(ready&&!paper.open&&!book){
+      // Substeps keep motion and stopping distance consistent at low refresh rates.
+      const parts=Math.ceil(dt*90);
+      for(let i=0;i<parts;i++){
+        elapsed+=dt/parts;move(dt/parts);camera(false,dt/parts);
+        if(book||!ready)break;
+      }
+    }
+    cameraDirty=false;
+    if(elapsed>tipUntil&&el('tip').style.opacity!=='0')el('tip').style.opacity='0';
     const z=ratio*zoom;
     ctx.setTransform(z,0,0,z,-cx*z,-cy*z);
     ctx.drawImage(pics[area],0,0,1672,941);
-    air();here.forEach(leaf);
-    if(destination&&!chosen){
-      const p=point(destination);
-      ctx.beginPath();ctx.strokeStyle='#fff9d9';ctx.lineWidth=2.5;
-      ctx.ellipse(p.x,p.y,14+Math.max(0,1-(elapsed-markAt)*2)*24,6,0,0,Math.PI*2);ctx.stroke();
+    air();drawPlants(dt);here.forEach(leaf);
+    if(destination){
+      const p=chosen?leafPoint(chosen):point(destination);
+      const t=reduced?1:Math.min(1,(elapsed-markAt)/.57);
+      const radius=chosen?26:13;
+      ctx.save();ctx.translate(p.x,p.y);ctx.scale(1,chosen?1:.44);
+      ctx.shadowColor='#483a18';ctx.shadowBlur=4;
+      ctx.strokeStyle='#fff7cc';ctx.lineWidth=chosen?1.5:3;
+      if(t<1){
+        ctx.globalAlpha=.9*(1-t);
+        ctx.beginPath();ctx.arc(0,0,radius+27*t*(2-t),0,Math.PI*2);ctx.stroke();
+      }
+      ctx.globalAlpha=reduced?.85:.78+.17*Math.cos((elapsed-markAt)*4);
+      ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.stroke();
+      if(!chosen){
+        ctx.fillStyle='#fff6bf';
+        ctx.beginPath();ctx.arc(0,0,4,0,Math.PI*2);ctx.fill();
+      }
+      ctx.restore();
     }
     player();drawSigns();
   }
-  async function load(name:string,url:string,priority:'low'|'auto'='auto'){
-    const pic=new Image();pic.fetchPriority=priority;pic.src='assets/'+url;await pic.decode();pics[name]=pic;
+  const loading=new Map<string,Promise<void>>();
+  function load(name:string,url:string,priority:'low'|'auto'='auto'){
+    const pending=loading.get(name);
+    if(pending)return pending;
+    const pic=new Image();pic.fetchPriority=priority;pic.src='assets/'+url;
+    const task=pic.decode().then(()=>{pics[name]=pic}).finally(()=>loading.delete(name));
+    loading.set(name,task);
+    return task;
   }
   Promise.all([load(area,'summer/'+area+'.webp'),load('walk','summer/denim.webp'),
     ...leaves.map(l=>load(l.id,l.art?'journal/field-'+l.art+'.jpg':'species/'+l.id+'-leaf.webp'))]).then(()=>{

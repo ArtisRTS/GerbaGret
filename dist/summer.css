@@ -56,7 +56,12 @@ footer.hud{bottom:max(24px,env(safe-area-inset-bottom))}
 #pins button:hover{background:#ffe3a0}
 #pins button[aria-current]{color:#fff6d4;background:#314831;border-color:#ede6b0}
 #pins button[aria-current]:before{content:"◆";color:#f6c275;font:12px Georgia}
-#pins b{font:italic 15px Georgia,serif}
+#pins b{font:italic 14px Georgia,serif;display:flex;align-items:center;justify-content:center;gap:12px;white-space:nowrap}
+#pins b span{display:flex;align-items:center;gap:5px}
+#pins b span:first-child:before{content:"";width:8px;height:13px;transform:rotate(28deg);background:linear-gradient(110deg,currentColor 45%,transparent 46% 53%,currentColor 54%);border-radius:90% 0}
+#pins b span+span:before{content:"✿";font:15px/1 Georgia}
+#pins button{flex-direction:column;gap:5px;padding:8px 14px}
+#pins button[aria-current]:before{position:absolute;top:50%;left:0;transform:translate(-50%,-50%);text-shadow:0 1px 3px #44321c}
 #pins .woods{left:22%;top:49%}#pins .garden{left:78%;top:49%}
 #pins .brook{left:74%;top:84%}#pins .grove{left:26%;top:84%}
 #pins .pines{left:26%;top:20%}#pins .meadow{left:74%;top:20%}
@@ -86,24 +91,19 @@ footer.hud{bottom:max(24px,env(safe-area-inset-bottom))}
 @media(prefers-reduced-motion:reduce){.hud button,#tip{transition:none}}
 #notes svg{color:#f7df99}
 #marks .wild{position:fixed;left:0;top:0;border:none;padding:0;cursor:pointer;background:transparent;width:clamp(47px,4.7vw,85px);height:clamp(47px,4.7vw,85px);border-radius:50%;touch-action:manipulation}
-.wild:before{content:"";position:absolute;inset:-19%;background:radial-gradient(ellipse,#fff1a985 4%,#fff5c253 35%,transparent 68%);pointer-events:none}
-.wild img{position:relative;height:100%;width:100%;object-fit:contain;filter:drop-shadow(1px 3px 2px #29250696);transition:transform .22s}
-.wild:not(.recorded):after{content:"✧";font-size:23px;position:absolute;right:-5px;top:-13px;color:#fffbe5;text-shadow:0 0 3px #996716,0 0 7px #fff5a0;animation:glint 2.7s ease-in-out infinite}
-.wild.recorded:before{display:none}
-.wild:hover img,.wild:focus-visible img{transform:scale(1.14)}
-@keyframes glint{50%{opacity:.48;transform:scale(.65)}}
+#marks .wild:focus-visible{outline-color:#fff7cd;box-shadow:0 0 8px #514713}
 @media(max-width:1000px){#notes span,#album span{display:none}.hud nav{gap:6px}}
 @media(max-width:665px){#notes{width:42px;padding:0}#notes b{display:none}#pages button{font-size:14px}#pages button.missing{font-size:14px}#pins button{font-size:clamp(15px,4.5vw,19px)}}
 @media(max-width:460px){#place{font-size:8px;letter-spacing:.04em}#place:before,#place:after{display:none}.hud nav{gap:4px}#album{padding:0 7px}#album svg{width:17px}#notes,.round{width:36px}.hud h1{font-size:clamp(16px,4.6vw,20px)}}
 @media(max-width:365px){#album{padding:0 4px}#album svg{display:none}#notes,.round{width:33px}#count{font-size:13px}}
 @media(max-height:480px){#marks .wild{width:38px;height:38px}#pins button{font-size:15px;padding:4px}}
-@media(prefers-reduced-motion:reduce){.wild:not(.recorded):after{animation:none}.wild img{transition:none}}
 @media(min-width:666px) and (max-height:760px){#paper.collection{padding-top:12px;padding-bottom:13px}#paper.collection a{padding:9px 0 2px}#paper.collection p{margin-top:6px}#pages{row-gap:8px}}
 #routes{position:absolute;left:0}
 #routes #map{position:static}
 #travel{font-size:16px;color:#ffedbc}
 #travel svg{color:#f6d890}
-#tip{max-width:calc(100% - 530px)}
+#tip{max-width:calc(100% - 620px)}
+@media(min-width:861px) and (max-width:1080px){#tip{font-size:15px;padding:9px 12px;max-width:calc(100% - 560px)}}
 #regions{display:flex;justify-content:center;gap:6px;margin:0 28px 9px}
 #regions button{border:1px solid #82683766;border-radius:22px;text-decoration:none;padding:8px 16px;white-space:nowrap}
 #regions button:after{content:attr(data-count);margin-left:10px;font-style:italic;font-size:14px}
@@ -129,9 +129,51 @@ footer.hud{bottom:max(24px,env(safe-area-inset-bottom))}
   #pins.siberia{background-size:100% 100%}
   #tip{position:absolute;bottom:52px;left:50%;transform:translateX(-50%);max-width:100%;width:max-content}
   #routes,#guide{position:static}
+  #tip{max-width:96%;font-size:14px;line-height:1.2}
 }
 @media(max-height:560px) and (orientation:landscape){
   #paper.atlas h2{display:none}
   #regions button{padding:5px 10px}
   #regions button:after{display:inline;margin:0 0 0 6px}
+}
+
+/* Warm sidelight on the summer trail, cooler overhead light in Siberia. */
+.shade:before{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(122deg,transparent 29%,#fff4bc12 34%,transparent 36%,#ffe9a914 40%,transparent 49%),
+    radial-gradient(ellipse at 64% -14%,#ffedaa46,transparent 57%);
+}
+body[data-region=siberia] .shade:before{background:radial-gradient(ellipse at 44% -8%,#fffde536,transparent 63%)}
+.hud .sprig{display:none}
+@media(min-width:760px) and (min-height:501px){
+  .hud h1{position:relative;padding-left:1.38em;text-align:center}
+  .hud .sprig{display:block;position:absolute;height:1.85em;width:1.22em;left:0;top:-.05em;color:#f6dc94;filter:drop-shadow(0 2px 4px #223018)}
+  .sprig path+path{fill:#f5d68a66}
+}
+#place{text-shadow:0 1px 4px #111906,0 1px 9px #161b0e}
+.glass{background:linear-gradient(#293f2aef,#192e21ed);border-color:#f9e4ab80;box-shadow:0 4px 14px #0d210f38,inset 0 0 0 3px #15231133,inset 0 0 0 4px #ffe9bc14;backdrop-filter:none}
+#count,#seen{padding-left:10px;border-left:1px solid #f7df974d}
+@media(max-width:560px){#count{padding-left:0;border:none}}
+.sign{
+  background:linear-gradient(#fff4cf,#ecd59f);color:#473818;border-color:#69502a;
+  box-shadow:0 3px 9px #291c0c80,inset 0 0 0 2px #fff1cd,inset 0 0 0 3px #bfa169;
+  text-shadow:0 1px 0 #fff6e3;line-height:1.25;
+}
+.sign:before,.sign:after{color:#805b2c}
+#paper{background:radial-gradient(ellipse at 12% 0%,#fffaec99,transparent 68%),repeating-linear-gradient(110deg,#90643306 0 1px,transparent 1px 5px),linear-gradient(120deg,#fff4d9,#efdfbc);overscroll-behavior:contain}
+#paper #close{width:38px;height:38px;line-height:1;padding:0;border:1px solid #926e384f;border-radius:50%;background:#fff8e4ad;top:13px}
+#paper #close:hover{background:#fffaf0}
+#paper h2{font-family:Caveat,Georgia,serif;font-weight:550;line-height:1.13}
+#pages section{border-top:1px solid #a4834761;background:linear-gradient(#c3994a0f,transparent 80%)}
+#pages button:hover img,#pages button:focus-visible img{transform:translateY(-3px) rotate(-3deg)}
+@media(prefers-reduced-motion:no-preference){
+  .shade:before{animation:forest-light 9s ease-in-out infinite alternate}
+  @keyframes forest-light{from{opacity:.48}to{opacity:1}}
+  #paper[open],.forest-notes[open]{animation:open-paper .28s cubic-bezier(.2,.75,.27,1)}
+  @keyframes open-paper{from{opacity:0;transform:translateY(9px) scale(.985)}to{opacity:1;transform:none}}
+  #pages img{transition:transform .24s ease-out}
+}
+@media(max-width:420px),(max-height:480px){
+  #pins button{padding:6px 4px;gap:3px}
+  #pins b{font-size:12px;gap:8px}
 }

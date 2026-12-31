@@ -220,10 +220,14 @@
 
   function collectArtwork(images, species) {
     const unsignedSpread = clean(images.spread, [images.artPatch]);
+    const crayonSpread = makeCanvas(false);
+    layerImage(crayonSpread, unsignedSpread);
+    clipped(crayonSpread, images.spread, legacyDrawingMask);
     return {
       ...images,
       finishedTurn: restoreMargins(images.spread, images.emptySpread),
       unsignedSpread,
+      crayonSpread: crayonSpread.canvas,
       specimen: isolate(images.spread, { birch: specimenOutline, oak: oakOutline, willow: willowOutline }[species]),
       drawing: trace({ birch: crayonLines, oak: oakCrayon, willow: willowCrayon }[species]),
       species
@@ -397,15 +401,15 @@
     for (const line of lines) {
       if (previous) {
         const hop = Math.hypot(line[0][0] - previous[0], line[0][1] - previous[1]);
-        const end = length + Math.min(hop * .45, 16);
-        segments.push({ from: previous, to: line[0], start: length, end, lifted: true });
+        const end = length + Math.min(hop * .65, 90);
+        if (hop > 0) segments.push({ from: previous, to: line[0], start: length, end, lifted: true });
         length = end;
       }
       for (let index = 1; index < line.length; index++) {
         const from = line[index - 1];
         const to = line[index];
         const distance = Math.hypot(to[0] - from[0], to[1] - from[1]);
-        segments.push({ from, to, start: length, end: length + distance, lifted: false });
+        if (distance > 0) segments.push({ from, to, start: length, end: length + distance, lifted: false });
         length += distance;
       }
       previous = line.at(-1);
@@ -414,6 +418,10 @@
   }
 
   const letters = trace(handwriting);
+  const drawingMask = new Path2D('M610 70 H960 V342 H610 Z M631 422 H922 V556 H631 Z');
+  const legacyDrawingMask = new Path2D('M610 70 H960 V342 H610 Z M631 422 H914 V551 H631 Z');
+  const writingMask = new Path2D('M99 266 H962 V424 H99 Z');
+
   function reveal(layer, image, drawing, progress, size) {
     layer.clearRect(0, 0, width, height);
     layer.strokeStyle = 'white';
@@ -421,17 +429,18 @@
     layer.lineWidth = size;
     const distance = drawing.length * progress;
     let tip = drawing.segments[0].from;
-    let lifted = false;
+    let lift = 0;
     layer.beginPath();
     for (const segment of drawing.segments) {
       if (distance < segment.start) break;
-      const advance = range(distance, segment.start, segment.end);
+      const progress = range(distance, segment.start, segment.end);
+      const advance = segment.lifted ? ease(progress) : progress;
       tip = [
         mix(segment.from[0], segment.to[0], advance),
         mix(segment.from[1], segment.to[1], advance)
       ];
-      lifted = segment.lifted;
-      if (!lifted) {
+      lift = segment.lifted ? Math.sin(progress * Math.PI) : 0;
+      if (!segment.lifted) {
         layer.moveTo(...segment.from);
         layer.lineTo(...tip);
       }
@@ -440,7 +449,7 @@
     layer.globalCompositeOperation = 'source-in';
     layer.drawImage(image, 0, 0);
     layer.globalCompositeOperation = 'source-over';
-    return { tip, lifted };
+    return { tip, lift };
   }
 
   function layerImage(context, image, opacity = 1) {
@@ -542,9 +551,10 @@
       context.fillRect(185, 50, 424, 550);
       context.restore();
     }
-    if (lift > .01) {
-      context.fillStyle = '#8b6d37';
-      context.fillRect(spine + 399 * reach - 2, 60 - 46 * lift, 4, 520);
+    if (lift > 0) {
+      const edgeX = spine + (reach > 0 ? 404 : 399) * reach;
+      context.fillStyle = `rgba(139,109,55,${lift})`;
+      context.fillRect(edgeX - 1.5, 58 - 47 * lift, 3, 523);
     }
     context.restore();
 
@@ -588,46 +598,40 @@
 
   function drawCrayon(context, brushLayer, art, progress) {
     layerImage(context, art.unsignedSpread);
-    const drawingPage = art.crayonSpread || art.spread;
-    let point;
-    if (brushLayer) {
-      const progressOnPage = range(progress, .05, .87);
-      point = reveal(brushLayer, drawingPage, art.drawing, progressOnPage, 37);
-      layerImage(context, brushLayer.canvas, 1 - ease(range(progress, .91, 1)));
-    }
-    const cleanup = ease(range(progress, .77, 1));
+    const drawingPage = art.crayonSpread;
+    const cleanup = ease(range(progress, .82, 1));
+    const progressOnPage = range(progress, .05, .87);
+    const { tip, lift } = reveal(brushLayer, drawingPage, art.drawing, progressOnPage, 37);
     context.save();
-    const drawingMask = art.lines
-      ? 'M610 70 H960 V342 H610 Z M631 422 H922 V556 H631 Z'
-      : 'M610 70 H960 V342 H610 Z M631 422 H914 V551 H631 Z';
-    context.clip(new Path2D(drawingMask));
+    context.clip(art.lines ? drawingMask : legacyDrawingMask);
+    layerImage(context, brushLayer.canvas);
     layerImage(context, drawingPage, cleanup);
     context.restore();
-    if (!point) return;
-    const { tip, lifted } = point;
-    const lift = -26 * ease(range(progress, .87, 1)) - (lifted ? 4 : 0);
+    const exitLift = 26 * ease(range(progress, .87, 1));
     const toolOpacity = ease(range(progress, 0, .055)) * (1 - ease(range(progress, .88, 1)));
     const [x, y] = tip;
-    drawWax(context, art, x, y + lift, toolOpacity, Math.sin(progress * 42) * .06);
+    drawWax(context, art, x, y - exitLift - 5 * lift, toolOpacity, Math.sin(progress * 42) * .04);
   }
 
   function drawWriting(context, brushLayer, art, progress) {
-    layerImage(context, art.blankWriting);
+    const closeup = ease(range(progress, 0, .075));
+    if (closeup < 1) layerImage(context, art.crayonSpread);
+    layerImage(context, art.blankWriting, closeup);
     const writing = range(progress, .045, .92);
-    const { tip, lifted } = reveal(brushLayer, art.writing, letters, writing, 20);
-    layerImage(context, brushLayer.canvas);
+    const { tip, lift } = reveal(brushLayer, art.writing, letters, writing, 20);
+    layerImage(context, brushLayer.canvas, closeup);
     context.save();
-    context.clip(new Path2D('M99 266 H962 V424 H99 Z'));
+    context.clip(writingMask);
     layerImage(context, art.writing, ease(range(progress, .92, .99)));
     context.restore();
     const [x, y] = tip;
-    const opacity = ease(range(progress, 0, .045)) * (1 - ease(range(progress, .92, 1)));
-    drawWax(context, art, x, y - (lifted ? 5 : 0), opacity, Math.sin(writing * Math.PI * 12) * .034, 1.66);
-    return clamp(x - portraitWidth * .62, 0, width - portraitWidth);
+    const opacity = closeup * (1 - ease(range(progress, .92, 1)));
+    drawWax(context, art, x, y - 5 * lift, opacity, Math.sin(writing * Math.PI * 12) * .034, 1.66);
+    return mix(170, clamp(x - portraitWidth * .62, 0, width - portraitWidth), closeup);
   }
 
   function drawSpreadWriting(context, art, progress) {
-    drawCrayon(context, null, art, 1);
+    layerImage(context, art.crayonSpread);
     const [start, end] = art.species === 'oak' ? [629, 951] : [673, 905];
     const titleX = mix(start, end, range(progress, .03, .77));
     const latinX = mix(start + 58, end - 44, range(progress, .79, 1));
@@ -638,11 +642,12 @@
     context.clip();
     layerImage(context, art.spread);
     context.restore();
+    layerImage(context, art.spread, ease(range(progress, .91, 1)));
     const lift = ease(range(progress, .77, .79));
     const x = mix(titleX, latinX, lift);
     const y = mix(368, 404, lift) - Math.sin(lift * Math.PI) * 14;
-    drawWax(context, art, x, y + Math.sin(progress * 96) * 5,
-      ease(range(progress, 0, .06)) * (1 - ease(range(progress, .94, 1))), Math.sin(progress * 72) * .06);
+    drawWax(context, art, x, y + Math.sin(progress * 96) * 1.6,
+      ease(range(progress, 0, .06)) * (1 - ease(range(progress, .94, 1))), Math.sin(progress * 72) * .03);
   }
 
   function drawNewWriting(context, art, progress) {
@@ -657,8 +662,8 @@
     const y = mix(title.y, latin.y, lift) - 6 - Math.sin(lift * Math.PI) * 16;
     const toolOpacity = ease(range(progress, 0, .08)) * (1 - ease(range(progress, .94, 1)));
     const arrival = 1 - ease(range(progress, 0, .08));
-    drawWax(context, art, x + 55 * arrival, y + 38 * arrival + Math.sin(progress * 128) * 4,
-      toolOpacity, Math.sin(progress * 72) * .045);
+    drawWax(context, art, x + 55 * arrival, y + 38 * arrival + Math.sin(progress * 128) * 1.4,
+      toolOpacity, Math.sin(progress * 72) * .025);
   }
 
   function renderFrame(scene, frame, brush, art, time, still) {
@@ -712,6 +717,7 @@
   let hand;
   let latestArtwork;
   const legacyArtwork = new Map();
+  const pendingArtwork = new Map();
 
   function prepareSharedArtwork() {
     if (!shared) {
@@ -743,6 +749,11 @@
       return artwork;
     }
     if (latestArtwork?.species === species) return latestArtwork.promise;
+    if (pendingArtwork.has(species)) {
+      const request = pendingArtwork.get(species);
+      latestArtwork = request;
+      return request.promise;
+    }
     const entry = getSpecimen(species);
     if (!entry) return Promise.reject(new Error(`Unknown specimen: ${species}`));
     if (!hand) {
@@ -762,7 +773,10 @@
       .catch(error => {
         if (latestArtwork === request) latestArtwork = undefined;
         throw error;
+      }).finally(() => {
+        pendingArtwork.delete(species);
       });
+    pendingArtwork.set(species, request);
     latestArtwork = request;
     return request.promise;
   }
@@ -779,7 +793,7 @@
     const focused = document.activeElement;
     const dialog = document.createElement('dialog');
     const replayAsStill = replay || motionPreference.matches;
-    dialog.className = 'journal-scene';
+    dialog.className = replay ? 'journal-scene journal-gallery' : 'journal-scene';
     dialog.setAttribute('aria-labelledby', 'journal-heading');
     dialog.innerHTML = `
       <div class="journal-frame">
@@ -788,8 +802,8 @@
           <button type="button" class="journal-close" aria-label="Закрыть гербарий">×</button>
         </div>
         <figure class="journal-stage">
-          <span class="journal-loading">Открываем гербарий…</span>
-          <canvas aria-label="Разворот гербария с листом, рисунком и подписью" role="img"></canvas>
+          <span class="journal-loading" role="status">Открываем гербарий…</span>
+          <canvas hidden aria-label="Разворот гербария с листом, рисунком и подписью" role="img"></canvas>
           <img class="journal-image-fallback" hidden alt="" />
         </figure>
         <div class="journal-actions">
@@ -834,6 +848,25 @@
     let reading = replayAsStill;
     let cueIndex = 0;
     let loadId = 0;
+    let drawnTime;
+
+    function stopAnimation() {
+      if (animation !== undefined) cancelAnimationFrame(animation);
+      animation = undefined;
+      previous = undefined;
+    }
+
+    function scheduleAnimation() {
+      if (art && !paused && !reading && !document.hidden &&
+          animation === undefined && activeDialog === dialog) {
+        animation = requestAnimationFrame(tick);
+      }
+    }
+
+    function visibilityChanged() {
+      if (document.hidden) stopAnimation();
+      else scheduleAnimation();
+    }
 
     function updateLabels() {
       label.textContent = specimen.name;
@@ -852,9 +885,10 @@
     function dismiss() {
       if (activeDialog !== dialog) return;
       activeDialog = null;
-      cancelAnimationFrame(animation);
-      portraitPreference.removeEventListener('change', redraw);
+      stopAnimation();
+      portraitPreference.removeEventListener('change', redrawForViewport);
       motionPreference.removeEventListener('change', motionChanged);
+      document.removeEventListener?.('visibilitychange', visibilityChanged);
       dialog.close();
       dialog.remove();
       if (focused instanceof HTMLElement && focused.isConnected) focused.focus({ preventScroll: true });
@@ -862,53 +896,92 @@
     }
 
     function redraw() {
-      if (art) renderFrame(scene, frame, brush, art, time, reading);
+      if (!art) return;
+      let renderTime = time;
+      const signed = art.species === 'birch' ? phases.signed + 320 : phases.signed;
+      if (reading || time < phases.takeOut) renderTime = 0;
+      else if (time >= phases.closed && time <= phases.open) renderTime = phases.closed;
+      else if (time >= phases.blank && time <= phases.place) renderTime = phases.blank;
+      else if (time >= signed && time <= phases.close) renderTime = signed;
+      else if (time >= phases.shut && time <= phases.shut + 120) renderTime = phases.shut;
+      if (drawnTime === renderTime) return;
+      renderFrame(scene, frame, brush, art, renderTime, reading);
+      drawnTime = renderTime;
+    }
+
+    function redrawForViewport() {
+      drawnTime = undefined;
+      redraw();
     }
 
     function showSpread() {
       reading = true;
-      cancelAnimationFrame(animation);
-      loading.hidden = Boolean(art || specimen.spread);
+      stopAnimation();
       pauseButton.hidden = true;
       skipButton.hidden = true;
       confirmButton.hidden = false;
       status.hidden = false;
       navigation.hidden = pages.length < 2;
       fact.hidden = !replay || !specimen.fact;
-      canvas.hidden = !art;
-      fallback.hidden = Boolean(art || !specimen.spread);
-      if (art) redraw();
-      else if (specimen.spread) fallback.src = specimen.spread;
+      if (art) {
+        redrawForViewport();
+        loading.hidden = true;
+        fallback.hidden = true;
+        canvas.hidden = false;
+      }
     }
 
     function motionChanged(event) {
       if (event.matches && !reading) showSpread();
     }
 
-    function loadPage() {
+    function loadPage(imageOnly = false) {
       const id = ++loadId;
+      const isCurrent = () => activeDialog === dialog && id === loadId;
+      const spreadUrl = specimen.spread;
+      loading.textContent = 'Открываем гербарий…';
+      loading.hidden = false;
+      canvas.hidden = true;
+      fallback.hidden = true;
+
       const failed = error => {
-        if (activeDialog !== dialog || id !== loadId) return;
+        if (!isCurrent()) return;
         console.error('Journal artwork could not be prepared', error);
         loading.textContent = 'Не удалось открыть разворот.';
         showSpread();
       };
-      if (!scene) {
-        failed(new Error('Canvas is unavailable'));
-        return;
+
+      function useFallback(error) {
+        if (!isCurrent()) return;
+        art = undefined;
+        canvas.hidden = true;
+        if (!spreadUrl) {
+          failed(error);
+          return;
+        }
+        showSpread();
+        loadImage(spreadUrl).then(() => {
+          if (!isCurrent()) return;
+          fallback.src = spreadUrl;
+          fallback.hidden = false;
+          loading.hidden = true;
+        }).catch(failed);
       }
+
+      if (imageOnly || !scene) return useFallback(new Error('Canvas is unavailable'));
       prepareArtwork(species).then(prepared => {
-        if (activeDialog !== dialog || id !== loadId) return;
+        if (!isCurrent()) return;
         art = prepared;
         frame ||= makeCanvas(false);
-        brush ||= makeCanvas();
-        loading.hidden = true;
         if (reading) showSpread();
         else {
-          redraw();
-          animation = requestAnimationFrame(tick);
+          brush ||= makeCanvas();
+          redrawForViewport();
+          canvas.hidden = false;
+          loading.hidden = true;
+          scheduleAnimation();
         }
-      }).catch(failed);
+      }).catch(useFallback);
     }
 
     function navigate(step) {
@@ -918,18 +991,19 @@
       species = next;
       specimen = getSpecimen(species);
       art = undefined;
-      loadId++;
-      loading.textContent = 'Открываем гербарий…';
       updateLabels();
       showSpread();
       if (wasFocused === prevButton && prevButton.disabled) nextButton.focus();
       if (wasFocused === nextButton && nextButton.disabled) prevButton.focus();
-      if (!specimen.spread) loadPage();
+      loadPage(Boolean(specimen.spread));
     }
 
     function tick(now) {
-      if (activeDialog !== dialog || reading) return;
-      if (previous !== undefined && !paused) time += Math.min(now - previous, 80);
+      animation = undefined;
+      if (activeDialog !== dialog || reading || paused || document.hidden) return;
+      const elapsed = now - (previous ?? now);
+      // A continuously slow device still has to reach the next phase.
+      if (elapsed < 1000) time += Math.min(elapsed, 150);
       previous = now;
       while (cueIndex < cues.length && time >= cues[cueIndex][0]) {
         const name = cues[cueIndex++][1];
@@ -939,12 +1013,13 @@
           console.error('Journal cue callback failed', error);
         }
       }
+      if (activeDialog !== dialog || reading || paused) return;
       if (time >= duration) {
         dismiss();
         return;
       }
-      if (!paused) redraw();
-      animation = requestAnimationFrame(tick);
+      redraw();
+      scheduleAnimation();
     }
 
     closeButton.addEventListener('click', dismiss);
@@ -959,27 +1034,22 @@
       paused = !paused;
       pauseButton.setAttribute('aria-pressed', String(paused));
       pauseButton.textContent = paused ? 'Продолжить' : 'Пауза';
+      if (paused) stopAnimation();
+      else scheduleAnimation();
     });
     skipButton.addEventListener('click', () => {
       showSpread();
       confirmButton.focus();
     });
-    portraitPreference.addEventListener('change', redraw);
+    portraitPreference.addEventListener('change', redrawForViewport);
     motionPreference.addEventListener('change', motionChanged);
+    document.addEventListener?.('visibilitychange', visibilityChanged);
     activeDialog = dialog;
     document.body.append(dialog);
     dialog.showModal();
     closeButton.focus();
     updateLabels();
-    if (reading) {
-      showSpread();
-      if (!specimen.spread) loadPage();
-      return;
-    }
-    if (!scene && specimen.spread) {
-      showSpread();
-      return;
-    }
-    loadPage();
+    if (reading) showSpread();
+    loadPage(reading && Boolean(specimen.spread));
   };
 })();
